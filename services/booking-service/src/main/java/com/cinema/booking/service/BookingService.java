@@ -76,8 +76,11 @@ public class BookingService {
         var reservation = reservationRepository.lockById(reservationId)
                 .filter(r -> r.getUserId().equals(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy reservation"));
+
         Instant now = Instant.now();
+
         var existing = bookingRepository.lockByReservationId(reservationId);
+
         if (existing.isPresent()) {
             BookingEntity booking = existing.get();
             if (BOOKING_PAYMENT_PENDING.equals(booking.getStatus())
@@ -371,7 +374,8 @@ public class BookingService {
             }
         }
 
-        // Resolve seat labels in batches, including retained reservation seats for pending/cancelled bookings.
+        // Resolve seat labels in batches, including retained reservation seats for
+        // pending/cancelled bookings.
         Map<UUID, String> labels = new HashMap<>();
         seatsByBooking.values().stream().flatMap(List::stream)
                 .collect(Collectors.groupingBy(SeatReference::showtimeId,

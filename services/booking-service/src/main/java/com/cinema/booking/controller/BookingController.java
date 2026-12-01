@@ -39,12 +39,14 @@ public class BookingController {
         return ResponseEntity.accepted().body(body);
     }
 
+    // My detail booking
     @GetMapping("/bookings/{bookingId}")
     public BookingResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID bookingId) {
         UUID userId = UUID.fromString(jwt.getSubject());
         return bookingService.get(userId, bookingId);
     }
 
+    //
     @GetMapping("/bookings/by-payment/{paymentId}")
     public BookingResponse getByPaymentId(
             @AuthenticationPrincipal Jwt jwt,
@@ -53,6 +55,7 @@ public class BookingController {
         return bookingService.getByPaymentId(userId, paymentId);
     }
 
+    // Get all history booking
     @GetMapping("/bookings")
     public List<BookingResponse> list(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(defaultValue = "20") int limit) {

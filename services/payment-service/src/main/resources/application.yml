@@ -92,13 +92,13 @@ payment:
     poll-delay-ms: 30000
     min-age: PT60S
     expiry-grace: PT2M
-    batch-size: 50
+    batch-size: 5
   refund:
     dispatch-enabled: true
     poll-delay-ms: 10000
     retry-delay: PT30S
     max-age: PT24H
-    batch-size: 20
+    batch-size: 2
 cinema:
   messaging:
     booking-topic: cinema.booking-events.v1
