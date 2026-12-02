@@ -15,7 +15,7 @@ export function CinemaManager() {
   const [city, setCity] = useState('')
   const [editor, setEditor] = useState<{ record?: AdminCinema } | null>(null)
   const [managedCinema, setManagedCinema] = useState<AdminCinema | null>(null)
-  const query = useQuery({ queryKey: ['cinema-admin', managerMode ? 'assigned' : 'list'], queryFn: ({ signal }) => managerMode ? cinemaAdminApi.managerCinema(token, signal).then(cinema => [cinema]) : cinemaAdminApi.list(token, signal), retry: false })
+  const query = useQuery({ queryKey: ['cinema-admin', managerMode ? 'assigned-list' : 'list'], queryFn: ({ signal }) => managerMode ? cinemaAdminApi.managerCinema(token, signal).then(cinema => [cinema]) : cinemaAdminApi.list(token, signal), retry: false })
   const term = search.trim().toLocaleLowerCase('vi-VN')
   const cinemas = query.data?.filter(c => (!city || c.city === city) && `${c.name} ${c.address} ${c.city}`.toLocaleLowerCase('vi-VN').includes(term)) ?? []
   return <>

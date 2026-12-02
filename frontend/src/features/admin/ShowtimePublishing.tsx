@@ -19,7 +19,7 @@ export function ShowtimePublishing() {
   const [date, setDate] = useState('')
   const [editor, setEditor] = useState<{ record?: ShowtimeDto } | null>(null)
   const [notice, setNotice] = useState('')
-  const cinemas = useQuery({ queryKey: ['cinema-admin', managerMode ? 'assigned' : 'list'], queryFn: ({ signal }) => managerMode ? cinemaAdminApi.managerCinema(token, signal).then(item => [item]) : cinemaAdminApi.list(token, signal), retry: false })
+  const cinemas = useQuery({ queryKey: ['cinema-admin', managerMode ? 'assigned-list' : 'list'], queryFn: ({ signal }) => managerMode ? cinemaAdminApi.managerCinema(token, signal).then(item => [item]) : cinemaAdminApi.list(token, signal), retry: false })
   const cinemaId = params.get('cinemaId') ?? params.get('status') ?? cinemas.data?.[0]?.id ?? ''
   const cinema = cinemas.data?.find(c => c.id === cinemaId)
   const rooms = useQuery({ queryKey: ['cinema-admin', cinemaId, 'rooms'], queryFn: ({ signal }) => cinemaAdminApi.rooms(token, cinemaId, signal, managerMode), enabled: !!cinema, retry: false })

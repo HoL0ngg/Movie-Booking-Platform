@@ -238,7 +238,6 @@ public class AuthService { // 8.27
     private AuthException tokenInvalid() { // 8.113
         return new AuthException(HttpStatus.UNAUTHORIZED, "TOKEN_INVALID", "Token is invalid or expired."); // 8.114
     }
-}
 
     @Transactional
     public TokenResponse changePassword(UUID userId, ChangePasswordRequest request) {
