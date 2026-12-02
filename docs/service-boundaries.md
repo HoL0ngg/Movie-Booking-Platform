@@ -17,7 +17,7 @@ Status: Phase 0 baseline
 
 ## Boundary rules
 
-Cinema-manager assignments belong to `cinema-service` (`cinema_managers`), while role membership remains owned by `auth-service`. Showtime create/publish/cancel commands authorize ADMIN or a CINEMA_MANAGER assigned to that cinema. The `/api/v1/admin` cinema, auditorium, physical-layout and schedule management APIs require ADMIN; no assignment-management API is introduced. User IDs remain logical references with no access to the auth database.
+Cinema-manager assignments belong to `cinema-service` (`cinema_managers`), while role membership and account credentials remain owned by `auth-service`. Admin account creation and cinema assignment are separate local operations. A manager has one assignment; scoped cinema-service APIs expose only that cinema's configuration and schedules. Showtime create/publish/cancel commands authorize ADMIN or a CINEMA_MANAGER assigned to that cinema. Manager-account and assignment administration require ADMIN. User IDs remain logical references with no access to the auth database.
 
 `ai-service` uses one Spring AI structured-output call to extract a validated catalog query. Java calls the movie/cinema public APIs as needed and renders factual results directly, without a second model call or prompt cache. Schedule queries cover at most eight consecutive days within 90 days; absent dates default to today in Asia/Ho_Chi_Minh. Invalid queries request clarification; owner API failures are distinguished from empty results. Chat remains temporarily unauthenticated; production authorization/request limits are still required. No seat availability, booking/payment operations or cross-service SQL. See [ADR-014](ADR/ADR-014-structured-ai-catalog-queries.md).
 

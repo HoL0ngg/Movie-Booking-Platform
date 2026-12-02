@@ -51,6 +51,11 @@ public class CinemaManagementService {
         return cinemas.findAllByOrderByNameAsc().stream().map(CinemaManagementService::cinemaResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public CinemaResponse getCinema(UUID id) {
+        return cinemaResponse(requireCinema(id));
+    }
+
     @Transactional
     public CinemaResponse saveCinema(UUID id, SaveCinemaRequest request) {
         String timezone = request.timezone() == null ? "Asia/Ho_Chi_Minh" : request.timezone().trim();

@@ -9,24 +9,24 @@ import { Icon, Modal } from './AdminUI'
 
 const seatTypes: Record<SeatType, string> = { STANDARD: 'Thường', VIP: 'VIP', COUPLE: 'Đôi' }
 
-export function RoomManager({ cinema, onClose }: { cinema: Cinema; onClose: () => void }) {
+export function RoomManager({ cinema, manager = false, onClose }: { cinema: Cinema; manager?: boolean; onClose: () => void }) {
   const queryClient = useQueryClient()
   const token = useAdminAuth().session!.token
   const [editingRoom, setEditingRoom] = useState<Auditorium | null>(null)
   const [layoutRoom, setLayoutRoom] = useState<Auditorium | null>(null)
   const [name, setName] = useState('')
-  const save = useMutation({ mutationFn: (room: { id?: string; name: string }) => cinemaAdminApi.saveRoom(token, cinema.id, room.name, room.id), retry: false, onSuccess: async () => {
+  const save = useMutation({ mutationFn: (room: { id?: string; name: string }) => cinemaAdminApi.saveRoom(token, cinema.id, room.name, room.id, manager), retry: false, onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: ['cinema-admin', cinema.id, 'rooms'] })
     setName('')
     setEditingRoom(null)
   } })
-  const roomsQuery = useQuery({ queryKey: ['cinema-admin', cinema.id, 'rooms'], queryFn: ({ signal }) => cinemaAdminApi.rooms(token, cinema.id, signal), retry: false })
+  const roomsQuery = useQuery({ queryKey: ['cinema-admin', cinema.id, 'rooms'], queryFn: ({ signal }) => cinemaAdminApi.rooms(token, cinema.id, signal, manager), retry: false })
   const rooms = roomsQuery.data ?? []
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!save.isPending) save.mutate({ id: editingRoom?.id, name: name.trim() })
   }
-  if (layoutRoom) return <SeatLayoutEditor key={layoutRoom.id} room={layoutRoom} onClose={() => setLayoutRoom(null)} />
+  if (layoutRoom) return <SeatLayoutEditor key={layoutRoom.id} room={layoutRoom} manager={manager} onClose={() => setLayoutRoom(null)} />
   return <Modal title={`Quản lý phòng · ${cinema.name}`} onClose={() => { if (!save.isPending) onClose() }}>
     <div className="admin-room-manager">
       <form className="admin-form admin-room-create" onSubmit={submit}>
@@ -45,17 +45,17 @@ export function RoomManager({ cinema, onClose }: { cinema: Cinema; onClose: () =
   </Modal>
 }
 
-function SeatLayoutEditor({ room, onClose }: { room: Auditorium; onClose: () => void }) {
+function SeatLayoutEditor({ room, manager = false, onClose }: { room: Auditorium; manager?: boolean; onClose: () => void }) {
   const token = useAdminAuth().session!.token
-  const seats = useQuery({ queryKey: ['cinema-admin', room.id, 'seats'], queryFn: ({ signal }) => cinemaAdminApi.seats(token, room.id, signal), retry: false })
+  const seats = useQuery({ queryKey: ['cinema-admin', room.id, 'seats'], queryFn: ({ signal }) => cinemaAdminApi.seats(token, room.id, signal, manager), retry: false })
   const showtimes = useQuery({ queryKey: ['cinema-admin', room.cinemaId, 'showtimes'], queryFn: ({ signal }) => cinemaAdminApi.showtimes(token, room.cinemaId, signal), retry: false })
   const error = seats.error ?? showtimes.error
   if (error) return <Modal title={`Sơ đồ ghế · ${room.name}`} onClose={onClose}><CinemaLoadError error={error} retry={() => { void seats.refetch(); void showtimes.refetch() }} /></Modal>
   if (!seats.isSuccess || !showtimes.isSuccess) return <Modal title={`Sơ đồ ghế · ${room.name}`} onClose={onClose}><p role="status">Đang tải sơ đồ ghế…</p></Modal>
-  return <SeatLayoutForm room={room} original={seats.data} locked={showtimes.data.some(s => s.auditoriumId === room.id)} onClose={onClose} />
+  return <SeatLayoutForm room={room} original={seats.data} locked={showtimes.data.some(s => s.auditoriumId === room.id)} manager={manager} onClose={onClose} />
 }
 
-function SeatLayoutForm({ room, original, locked, onClose }: { room: Auditorium; original: PhysicalSeat[]; locked: boolean; onClose: () => void }) {
+function SeatLayoutForm({ room, original, locked, manager = false, onClose }: { room: Auditorium; original: PhysicalSeat[]; locked: boolean; manager?: boolean; onClose: () => void }) {
   const queryClient = useQueryClient()
   const token = useAdminAuth().session!.token
   const [seats, setSeats] = useState<PhysicalSeat[]>(original)
@@ -68,7 +68,7 @@ function SeatLayoutForm({ room, original, locked, onClose }: { room: Auditorium;
   const rows = [...new Set(seats.map(seat => seat.rowLabel))].sort()
   const columns = Math.min(30, Math.max(1, ...seats.map(seat => seat.seatNumber)))
   const dirty = JSON.stringify(seats) !== JSON.stringify(original)
-  const save = useMutation({ mutationFn: (input: { auditoriumId: string; seats: PhysicalSeat[] }) => cinemaAdminApi.saveSeats(token, input), retry: false, onSuccess: async () => {
+  const save = useMutation({ mutationFn: (input: { auditoriumId: string; seats: PhysicalSeat[] }) => cinemaAdminApi.saveSeats(token, input, manager), retry: false, onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: ['cinema-admin', room.id, 'seats'] })
     onClose()
   } })

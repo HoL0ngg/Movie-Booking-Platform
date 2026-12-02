@@ -18,6 +18,7 @@ import { RequireAuth } from '../features/auth/RequireAuth'
 import { ShowtimePublishing } from '../features/admin/ShowtimePublishing'
 import { CinemaManager } from '../features/admin/CinemaManager'
 import { MovieManager } from '../features/admin/MovieManager'
+import { CinemaManagerAccounts } from '../features/admin/CinemaManagerAccounts'
 
 export default function App() {
   return <Routes>
@@ -26,6 +27,7 @@ export default function App() {
       <Route path="admin" element={<AdminLayout />}>
         <Route index element={<AdminOverview />} />
         <Route path="movies" element={<MovieManager />} />
+        <Route path="cinema-managers" element={<CinemaManagerAccounts />} />
         <Route path="cinemas" element={<CinemaManager />} />
         <Route path="showtimes" element={<ShowtimePublishing key="schedule" />} />
         <Route path="bookings" element={<AdminRecords key="bookings" section="bookings" />} />

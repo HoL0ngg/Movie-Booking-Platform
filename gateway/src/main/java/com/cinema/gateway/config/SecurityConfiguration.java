@@ -43,6 +43,8 @@ public class SecurityConfiguration {
                                                 .pathMatchers("/api/v1/admin/movies", "/api/v1/admin/movies/*",
                                                                 "/api/v1/admin/genres")
                                                 .permitAll()
+                                                .pathMatchers("/api/v1/admin/cinema-manager-accounts", "/api/v1/admin/cinema-manager-accounts/**").permitAll()
+                                                .pathMatchers("/api/v1/admin/cinema-manager-assignments", "/api/v1/admin/cinema-manager-assignments/**").permitAll()
                                                 .pathMatchers(HttpMethod.POST,
                                                                 "/api/v1/auth/register/otp",
                                                                 "/api/v1/auth/register/otp/verify", // THÊM LẠI

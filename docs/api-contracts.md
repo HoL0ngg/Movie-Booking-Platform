@@ -50,8 +50,10 @@ Static OpenAPI 3.1 contracts are published from each Spring Boot module at `/ope
 | `POST /api/v1/auth/refresh` | Rotate/refresh session | Replay/rotation policy is auth-owned |
 | `POST /api/v1/auth/logout` | Revoke current session | Idempotent |
 | `GET /api/v1/me` | Current profile/roles | Only safe profile fields |
+| `GET /api/v1/admin/cinema-manager-accounts` | List Cinema Manager accounts | ADMIN only; account data only, no credentials |
+| `POST /api/v1/admin/cinema-manager-accounts` | Create a Cinema Manager account | ADMIN only; `{email, temporaryPassword}`, returns `{id,email}` |
 
-Token format and refresh storage are open security decisions for Phase 1.
+Cinema account creation is owned by auth-service. Cinema assignment is a separate cinema-service transaction and must be completed before a manager can use the workspace.
 
 ## Movie service
 
@@ -90,7 +92,11 @@ Static auditorium/seat labels may be returned by cinema APIs, but live availabil
 
 ### Implemented cinema administration
 
-All `/api/v1/admin/cinemas/**`, `/admin/auditoriums/**` and `/admin/showtimes/**` operations require a verified auth-service JWT with `ADMIN` in cinema-service. Gateway routing grants no permission. Existing `/showtimes` create/publish/cancel commands continue to support ADMIN or assigned CINEMA_MANAGER authorization.
+All `/api/v1/admin/cinemas/**` and `/admin/auditoriums/**` operations require ADMIN. `/admin/showtimes/**` supports ADMIN or a manager assigned to the cinema on the showtime. Gateway routing grants no permission. Existing `/showtimes` create/publish/cancel commands also enforce role and assignment in cinema-service.
+
+`CINEMA_MANAGER` receives a scoped workspace API. `GET/PUT /api/v1/manager/cinema` targets only the caller's one assigned cinema; room and seat endpoints under `/api/v1/manager/cinema/auditoriums/**` verify the room belongs to that assignment. `GET/PUT /api/v1/admin/showtimes` allows ADMIN or an assigned manager, and manager results are restricted to the assignment even when a `cinemaId` is supplied. Shared create/publish/cancel showtime commands continue checking the assigned cinema in cinema-service.
+
+Admin assignment operations are `GET/POST /api/v1/admin/cinema-manager-assignments` and `DELETE /api/v1/admin/cinema-manager-assignments/{userId}`. POST accepts `{cinemaId,userId}` and assigns or moves the manager. `cinema_managers.user_id` is unique so one manager cannot be assigned to multiple cinemas. Account creation and assignment are separate local transactions; an unassigned account cannot access manager resources.
 
 Gateway security forwards these cinema admin paths and preserves the bearer header for cinema-service authorization, just as it does for movie administration. An edge rejection must not prevent a valid admin token from reaching its owning service. The public frontend loads the eight-day schedule using one `GET /showtimes?date=...&movieId=...` request per day, independent of the number of cinemas, rather than issuing a separate request for every cinema and day.
 

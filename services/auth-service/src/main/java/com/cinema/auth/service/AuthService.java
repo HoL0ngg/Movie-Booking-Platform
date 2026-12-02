@@ -1,6 +1,7 @@
 package com.cinema.auth.service; // 8.1
 
 import java.time.Instant; // 8.2
+import java.nio.charset.StandardCharsets;
 import java.util.List; // 8.3
 import java.util.Locale; // 8.4
 import java.util.UUID; // 8.5
@@ -13,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional; // 8.10
 
 import com.cinema.auth.config.JwtProperties; // 8.11
 import com.cinema.auth.dto.GoogleLoginRequest;
+import com.cinema.auth.dto.CinemaManagerAccountResponse;
+import com.cinema.auth.dto.CreateCinemaManagerRequest;
 import com.cinema.auth.dto.LoginRequest; // 8.12
 import com.cinema.auth.dto.MeResponse; // 8.13
 import com.cinema.auth.dto.OtpChallengeResponse;
@@ -180,6 +183,36 @@ public class AuthService { // 8.27
         UserEntity user = userRepository.findById(userId) // 8.97
                 .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication is required.")); // 8.98 Token hợp lệ nhưng user đã bị xóa
         return new MeResponse(user.getId().toString(), user.getEmail(), roleRepository.findCodesByUserId(userId)); // 8.99
+    }
+
+    @Transactional(readOnly = true)
+    public List<CinemaManagerAccountResponse> listCinemaManagers() {
+        return userRepository.findAllById(roleRepository.findUserIdsByRoleCode("CINEMA_MANAGER")).stream()
+                .map(user -> new CinemaManagerAccountResponse(user.getId().toString(), user.getEmail()))
+                .sorted(java.util.Comparator.comparing(CinemaManagerAccountResponse::email))
+                .toList();
+    }
+
+    @Transactional
+    public CinemaManagerAccountResponse createCinemaManager(CreateCinemaManagerRequest request) {
+        if (request.temporaryPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "The temporary password must not exceed 72 UTF-8 bytes.");
+        }
+        String normalized = request.email().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmailNormalized(normalized)) throw emailTaken();
+        RoleEntity role = roleRepository.findByCode("CINEMA_MANAGER")
+                .orElseThrow(() -> new IllegalStateException("Role CINEMA_MANAGER is not seeded"));
+        Instant now = Instant.now();
+        UserEntity user = new UserEntity(UUID.randomUUID(), normalized, normalized,
+                passwordEncoder.encode(request.temporaryPassword()), null, ACTIVE, now);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException exception) {
+            throw emailTaken();
+        }
+        userRoleRepository.saveAndFlush(new UserRoleEntity(user.getId(), role.getId(), now));
+        return new CinemaManagerAccountResponse(user.getId().toString(), user.getEmail());
     }
 
     @Transactional(readOnly = true) // 8.100
