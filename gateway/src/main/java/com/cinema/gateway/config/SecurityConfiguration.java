@@ -53,7 +53,8 @@ public class SecurityConfiguration {
                                                                 "/api/v1/auth/google",
                                                                 "/api/v1/auth/login",
                                                                 "/api/v1/auth/refresh",
-                                                                "/api/v1/auth/logout")
+                                                                "/api/v1/auth/logout",
+                                                                "/api/v1/auth/change-password")
                                                 .permitAll()
                                                 .pathMatchers(HttpMethod.GET, "/api/v1/me").permitAll()
                                                 .pathMatchers("/api/v1/cinemas", "/api/v1/cinemas/**",

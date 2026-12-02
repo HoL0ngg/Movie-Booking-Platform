@@ -55,6 +55,11 @@ public class UserEntity { // 12.7
         this.updatedAt = now; // JPA tự UPDATE khi commit (entity đang managed trong @Transactional)
     }
 
+    public void changePassword(String newHash, Instant now) {
+        this.passwordHash = newHash;
+        this.updatedAt = now;
+    }
+
     public UUID getId() { return id; } // 12.32 Getter cho service (field package-private)
     public String getEmail() { return email; } // 12.33
     public String getPasswordHash() { return passwordHash; } // 12.34

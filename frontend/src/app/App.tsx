@@ -19,6 +19,7 @@ import { ShowtimePublishing } from '../features/admin/ShowtimePublishing'
 import { CinemaManager } from '../features/admin/CinemaManager'
 import { MovieManager } from '../features/admin/MovieManager'
 import { CinemaManagerAccounts } from '../features/admin/CinemaManagerAccounts'
+import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
 
 export default function App() {
   return <Routes>
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="payment/result" element={<PaymentResultPage />} />
         <Route path="booking-success/:bookingId" element={<SuccessPage />} />
         <Route path="bookings" element={<HistoryPage />} />
+        <Route path="account/password" element={<ChangePasswordPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Route>

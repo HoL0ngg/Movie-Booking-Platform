@@ -34,6 +34,12 @@ export const useAuth = () => {
       onSuccess: async () => { await loadUser(); showToast('Đăng nhập thành công', 'success') },
       onError: (e: Error) => showToast(authErrorMessage(e), 'error'),
     }),
+    changePassword: useMutation({
+      mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
+        authService.changePassword(currentPassword, newPassword),
+      onSuccess: () => showToast('Đổi mật khẩu thành công', 'success'),
+      onError: (e: Error) => showToast(authErrorMessage(e), 'error'),
+    }),
     logout: useMutation({
       mutationFn: authService.logout,
       onSettled: () => {

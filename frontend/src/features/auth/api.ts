@@ -65,6 +65,10 @@ export const authService = {
     save(await authedRequest<TokenRes>('/auth/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password }) })),
   requestOtp: (email: string, password: string) =>
     authedRequest<OtpChallenge>('/auth/register/otp', { method: 'POST', body: JSON.stringify({ email: email.trim(), password }) }),
+  changePassword: async (currentPassword: string, newPassword: string) =>
+  save(await authedRequest<TokenRes>('/auth/change-password', {
+    method: 'POST', body: JSON.stringify({ currentPassword, newPassword }),
+  })),
   verifyOtp: async (email: string, otp: string) =>
     save(await authedRequest<TokenRes>('/auth/register/otp/verify', { method: 'POST', body: JSON.stringify({ email: email.trim(), otp }) })),
   loginWithGoogle: async (idToken: string) =>
@@ -87,3 +91,4 @@ export const authService = {
     } catch { /* token hết hạn/đã thu hồi vẫn coi là đã đăng xuất */ }
   },
 }
+

@@ -19,6 +19,8 @@ const byCode: Record<string, string> = {
   GOOGLE_TOKEN_INVALID: 'Đăng nhập Google không hợp lệ. Vui lòng thử lại.',
   GOOGLE_EMAIL_NOT_VERIFIED: 'Email Google chưa được xác minh.',
   ACCOUNT_DISABLED: 'Tài khoản đã bị khóa.',
+  INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
+  PASSWORD_UNCHANGED: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
   
 }
 

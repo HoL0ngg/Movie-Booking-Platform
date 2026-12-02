@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service; // 8.9
 import org.springframework.transaction.annotation.Transactional; // 8.10
 
 import com.cinema.auth.config.JwtProperties; // 8.11
+import com.cinema.auth.dto.ChangePasswordRequest;
 import com.cinema.auth.dto.GoogleLoginRequest;
 import com.cinema.auth.dto.CinemaManagerAccountResponse;
 import com.cinema.auth.dto.CreateCinemaManagerRequest;
@@ -236,5 +237,27 @@ public class AuthService { // 8.27
 
     private AuthException tokenInvalid() { // 8.113
         return new AuthException(HttpStatus.UNAUTHORIZED, "TOKEN_INVALID", "Token is invalid or expired."); // 8.114
+    }
+}
+
+    @Transactional
+    public TokenResponse changePassword(UUID userId, ChangePasswordRequest request) {
+        UserEntity user = userRepository.findById(userId)
+                .filter(found -> ACTIVE.equals(found.getStatus()))
+                .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED,
+                        "AUTHENTICATION_REQUIRED", "Authentication is required."));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new AuthException(HttpStatus.BAD_REQUEST,
+                    "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new AuthException(HttpStatus.BAD_REQUEST,
+                    "PASSWORD_UNCHANGED", "New password must be different.");
+        }
+        Instant now = Instant.now();
+        user.changePassword(passwordEncoder.encode(request.newPassword()), now);
+        userRepository.saveAndFlush(user); // flush trước: revokeAll... có clearAutomatically sẽ xóa persistence context
+        refreshSessionRepository.revokeAllActiveByUserId(userId, now); // đăng xuất mọi thiết bị
+        return issueTokens(user, roleRepository.findCodesByUserId(userId), now); // thiết bị này vẫn đăng nhập
     }
 }

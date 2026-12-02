@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping; // 4.8
 import org.springframework.web.bind.annotation.ResponseStatus; // 4.9
 import org.springframework.web.bind.annotation.RestController; // 4.10 Lấy principal hiện tại
 
+import com.cinema.auth.dto.ChangePasswordRequest;
 import com.cinema.auth.dto.GoogleLoginRequest;
 import com.cinema.auth.dto.LoginRequest; // 4.11 Token đã verify
 import com.cinema.auth.dto.OtpChallengeResponse;
@@ -62,5 +63,11 @@ public class AuthController { // 4.19
     @ResponseStatus(HttpStatus.NO_CONTENT) // 4.34 Trả 204, không body
     public void logout(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody RefreshRequest request) { // 4.35 jwt = access token đã verify
         authService.logout(UUID.fromString(jwt.getSubject()), request.refreshToken()); // 4.36 subject = userId
+    }
+
+    @PostMapping("/change-password")
+    public TokenResponse changePassword(@AuthenticationPrincipal Jwt jwt,
+                                        @Valid @RequestBody ChangePasswordRequest request) {
+        return authService.changePassword(UUID.fromString(jwt.getSubject()), request);
     }
 }
