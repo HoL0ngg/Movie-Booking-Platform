@@ -45,6 +45,8 @@ public class SecurityConfiguration {
                                                 .permitAll()
                                                 .pathMatchers("/api/v1/admin/cinema-manager-accounts", "/api/v1/admin/cinema-manager-accounts/**").permitAll()
                                                 .pathMatchers("/api/v1/admin/cinema-manager-assignments", "/api/v1/admin/cinema-manager-assignments/**").permitAll()
+                                                // Forward manager requests; cinema-service verifies the bearer token, role, and assignment.
+                                                .pathMatchers("/api/v1/manager/**").permitAll()
                                                 .pathMatchers(HttpMethod.POST,
                                                                 "/api/v1/auth/register/otp",
                                                                 "/api/v1/auth/register/otp/verify", // THÊM LẠI
