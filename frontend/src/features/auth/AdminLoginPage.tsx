@@ -5,6 +5,7 @@ import { HttpApiError } from '../../shared/apiClient'
 import { Icon } from '../admin/AdminUI'
 import { useAdminAuth } from './AdminAuthContext'
 import { adminAuthApi, adminAuthError } from './api'
+import { cinemaAdminApi } from '../admin/cinemaAdminApi'
 import { showToast } from '../../shared/toast'
 import '../admin/admin.css'
 import './admin-login.css'
@@ -25,16 +26,30 @@ export function AdminLoginPage() {
       const token = await adminAuthApi.login(email, password)
       const expiresAt = startedAt + token.expiresIn * 1000
       const profile = await adminAuthApi.profile(token.accessToken)
+      const managerOnly = profile.roles.includes('CINEMA_MANAGER') && !profile.roles.includes('ADMIN')
+      if (managerOnly) {
+        try {
+          await cinemaAdminApi.managerCinema(token.accessToken)
+        } catch (error) {
+          if (error instanceof HttpApiError && error.status === 403) {
+            throw new HttpApiError('FORBIDDEN', 'Tài khoản không có quyền truy cập.', error.traceId, 403)
+          }
+          throw error
+        }
+      }
       if (expiresAt <= Date.now()) throw new Error('TOKEN_EXPIRED')
       return { token, profile, expiresAt }
     },
     onSuccess: ({ token, profile, expiresAt }) => {
       setPassword('')
       establish(token, profile, expiresAt)
-      showToast('Đăng nhập không gian vận hành thành công.', 'success')
+      showToast('Đăng nhập quản lý thành công.', 'success')
       navigate(destination, { replace: true })
     },
-    onError: (error: Error) => showToast(adminAuthError(error), 'error'),
+    onError: (error: Error) => {
+      if (error instanceof HttpApiError && error.status === 403) return
+      showToast(adminAuthError(error), 'error')
+    },
   })
   const submit = (event: FormEvent) => { event.preventDefault(); if (!login.isPending) login.mutate() }
   return <main className="admin-shell admin-login">
