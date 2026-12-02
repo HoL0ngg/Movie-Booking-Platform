@@ -67,10 +67,7 @@ export const useBooking = (id = "") =>
     retry: retryUnlessClientError,
   });
 
-export const useBookingByPaymentId = (
-  paymentId = "",
-  enabled = true,
-) =>
+export const useBookingByPaymentId = (paymentId = "", enabled = true) =>
   useQuery({
     queryKey: ["booking-by-payment", paymentId],
     queryFn: ({ signal }) => bookingService.getByPaymentId(paymentId, signal),
@@ -146,7 +143,11 @@ const waitForPaymentCheckout = async (paymentId: string) => {
     try {
       const payment = await paymentService.get(paymentId);
       if (payment.checkout?.url) return payment;
-      if (["SUCCEEDED", "REFUND_PENDING", "REFUNDED", "REFUND_FAILED"].includes(payment.status)) {
+      if (
+        ["SUCCEEDED", "REFUND_PENDING", "REFUNDED", "REFUND_FAILED"].includes(
+          payment.status,
+        )
+      ) {
         return payment;
       }
       if (payment.status === "FAILED") {
@@ -204,7 +205,10 @@ export const useCheckout = () => {
         ({ reservationKey, checkoutKey } = attempt.current);
         reservation = await reserve(reservationKey);
       }
-      const booking = await bookingService.beginCheckout(reservation.id, checkoutKey);
+      const booking = await bookingService.beginCheckout(
+        reservation.id,
+        checkoutKey,
+      );
       if (booking.status === "CONFIRMED") {
         const payment = await paymentService.get(booking.paymentId);
         return { booking, payment, checkoutUrl: null };
@@ -214,9 +218,13 @@ export const useCheckout = () => {
         void client.invalidateQueries({ queryKey: ["seats", showtimeId] });
         throw new Error("Booking không còn ở trạng thái chờ thanh toán.");
       }
+
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+
       const payment = await waitForPaymentCheckout(booking.paymentId);
 
-      if (!payment.checkout?.url) return { booking, payment, checkoutUrl: null };
+      if (!payment.checkout?.url)
+        return { booking, payment, checkoutUrl: null };
 
       let checkoutUrl: URL;
       try {
