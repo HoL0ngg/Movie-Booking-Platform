@@ -24,9 +24,14 @@ return ( <div className="app-shell"> <header className="site-header"> <NavLink
       <ThemeToggle />
       {user ? (
         <>
-          <span className="welcome">
-            Chào, {user.name.split(' ')[0]}
-          </span>
+          <div className="welcome-box">
+            <span className="welcome">
+              Chào, {user.name.split(' ')[0]}
+            </span>
+            <NavLink className="change-pw-link" to="/account/password">
+              Đổi mật khẩu
+            </NavLink>
+          </div>
 
           <button className="ghost-button" onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/') })}>
             Đăng xuất
