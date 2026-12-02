@@ -1,10 +1,20 @@
 import { useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import type { Booking } from '../../shared/contracts'
 import type { AdminData, AdminPayment } from './adminService'
 import { dateTime, Empty, Icon, Modal, money, PageHeading, Status } from './AdminUI'
+import { useAdminAuth, useAdminProfile } from '../auth/AdminAuthContext'
+import { cinemaAdminApi } from './cinemaAdminApi'
+import { CinemaLoadError } from './CinemaLoadError'
 
 export function AdminOverview() {
+  const profile = useAdminProfile().data
+  if (profile?.roles.includes('CINEMA_MANAGER') && !profile.roles.includes('ADMIN')) return <CinemaManagerOverview />
+  return <AdminOverviewContent />
+}
+
+function AdminOverviewContent() {
   const data = useOutletContext<AdminData>()
   const succeeded = data.payments.filter(item => item.status === 'SUCCEEDED')
   const revenue = succeeded.reduce((total, item) => total + item.amount.amountMinor, 0)
@@ -28,7 +38,35 @@ export function AdminOverview() {
     <section className="admin-panel"><div className="admin-panel-heading"><div><h2>Giao dịch gần đây</h2><p>Theo dõi tình trạng thanh toán của từng đơn</p></div><Link className="admin-text-link" to="/admin/payments">Xem tất cả <Icon name="arrow" /></Link></div><div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Mã giao dịch</th><th>Đơn đặt vé</th><th>Phương thức</th><th>Thời gian</th><th>Số tiền</th><th>Trạng thái</th></tr></thead><tbody>{[...data.payments].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 5).map(item => <tr key={item.id}><td><span className="admin-mono">{item.reference}</span></td><td>{data.bookings.find(booking => booking.id === item.bookingId)?.bookingCode}</td><td>{item.method}</td><td className="admin-cell-muted">{dateTime(item.createdAt)}</td><td className="admin-cell-strong">{money(item.amount.amountMinor)}</td><td><Status value={item.status} /></td></tr>)}</tbody></table></div></section>
   </>
 }
-function Metric({ label, value, note, icon }: { label: string; value: string; note: string; icon: 'payments' | 'bookings' | 'movies' | 'cinemas' }) { return <section className="admin-metric"><div><span>{label}</span><Icon name={icon} /></div><strong>{value}</strong><p>{note}</p></section> }
+
+function CinemaManagerOverview() {
+  const token = useAdminAuth().session!.token
+  const cinema = useQuery({ queryKey: ['cinema-admin', 'assigned'], queryFn: ({ signal }) => cinemaAdminApi.managerCinema(token, signal), retry: false })
+  const showtimes = useQuery({ queryKey: ['cinema-admin', 'manager-overview-showtimes'], queryFn: ({ signal }) => cinemaAdminApi.showtimes(token, cinema.data!.id, signal), enabled: !!cinema.data, retry: false })
+  const rooms = useQuery({ queryKey: ['cinema-admin', cinema.data?.id, 'rooms'], queryFn: ({ signal }) => cinemaAdminApi.rooms(token, cinema.data!.id, signal, true), enabled: !!cinema.data, retry: false })
+  const error = cinema.error ?? showtimes.error ?? rooms.error
+  const now = Date.now()
+  const upcoming = (showtimes.data ?? []).filter(item => item.status === 'PUBLISHED' && Date.parse(item.startsAt) >= now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+  if (error) return <><PageHeading title="Tổng quan rạp" description="Tình hình vận hành của rạp được phân công." /><CinemaLoadError error={error} retry={() => { void cinema.refetch(); void showtimes.refetch(); void rooms.refetch() }} /></>
+  if (!cinema.data || showtimes.isPending || rooms.isPending) return <div className="admin-empty" role="status">Đang tải thông tin rạp…</div>
+  return <>
+    <PageHeading title="Tổng quan rạp" description={`${cinema.data.name} · ${cinema.data.city}`}>
+      <Link className="admin-button" to="/admin/cinemas"><Icon name="cinemas" />Thông tin rạp</Link>
+      <Link className="admin-button primary" to={`/admin/showtimes?cinemaId=${encodeURIComponent(cinema.data.id)}`}><Icon name="showtimes" />Quản lý lịch chiếu</Link>
+    </PageHeading>
+    <div className="admin-metrics">
+      <Metric label="Suất chiếu sắp tới" value={String(upcoming.length)} note="Đã phát hành, theo giờ bắt đầu" icon="showtimes" />
+      <Metric label="Suất nháp" value={String(showtimes.data?.filter(item => item.status === 'DRAFT').length ?? 0)} note="Cần kiểm tra hoặc phát hành" icon="bookings" />
+      <Metric label="Phòng chiếu" value={String(rooms.data?.length ?? 0)} note="Thuộc rạp được phân công" icon="cinemas" />
+      <Metric label="Thông tin rạp" value={cinema.data.timezone} note={cinema.data.address} icon="cinemas" />
+    </div>
+    <section className="admin-panel"><div className="admin-panel-heading"><div><h2>Lịch chiếu sắp tới</h2><p>Các suất đã phát hành tại {cinema.data.name}</p></div><Link className="admin-text-link" to={`/admin/showtimes?cinemaId=${encodeURIComponent(cinema.data.id)}`}>Mở lịch chiếu <Icon name="arrow" /></Link></div>
+      {!upcoming.length ? <Empty>Chưa có suất chiếu đã phát hành sắp tới.</Empty> : <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Bắt đầu</th><th>Phòng</th><th>Giá vé</th><th>Trạng thái</th></tr></thead><tbody>{upcoming.slice(0, 6).map(item => <tr key={item.id}><td>{dateTime(item.startsAt)}</td><td>{rooms.data?.find(room => room.id === item.auditoriumId)?.name ?? '—'}</td><td>{money(item.price.amountMinor)}{item.price.currency !== 'VND' && ` (${item.price.currency})`}</td><td><Status value={item.status} /></td></tr>)}</tbody></table></div>}
+    </section>
+  </>
+}
+function Metric({ label, value, note, icon }: { label: string; value: string; note: string; icon: 'payments' | 'bookings' | 'movies' | 'cinemas' | 'showtimes' }) { return <section className="admin-metric"><div><span>{label}</span><Icon name={icon} /></div><strong>{value}</strong><p>{note}</p></section> }
 
 const pageInfo = {
   bookings: { title: 'Quản lý đặt vé', description: 'Tra cứu đơn đặt vé, ghế ngồi và trạng thái xác nhận.', add: '' },

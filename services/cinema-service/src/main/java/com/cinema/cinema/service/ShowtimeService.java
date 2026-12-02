@@ -113,7 +113,16 @@ public class ShowtimeService { // 9.27
 
     @Transactional(readOnly = true)
     public List<ShowtimeResponse> listForAdmin(Jwt jwt, UUID cinemaId) {
-        assertAdmin(jwt);
+        List<String> roles = jwt == null ? null : jwt.getClaimAsStringList("roles");
+        if (roles != null && roles.contains("ADMIN")) {
+            // Administrators may list all cinemas or filter to one.
+        } else {
+            UUID assignedCinema = authorization.assignedCinemaId(jwt);
+            if (cinemaId != null && !assignedCinema.equals(cinemaId)) {
+                throw new CinemaException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not manage this cinema.");
+            }
+            cinemaId = assignedCinema;
+        }
         if (cinemaId != null && !cinemaRepository.existsById(cinemaId)) {
             throw new CinemaException(HttpStatus.NOT_FOUND, "CINEMA_NOT_FOUND", "Cinema was not found.");
         }
@@ -131,8 +140,8 @@ public class ShowtimeService { // 9.27
 
     @Transactional
     public ShowtimeResponse updateDraft(Jwt jwt, UUID showtimeId, CreateShowtimeRequest request) {
-        assertAdmin(jwt);
         AuditoriumEntity auditorium = lockAuditoriumForShowtime(showtimeId);
+        authorization.assertCanManage(jwt, auditorium.getCinemaId());
         ShowtimeEntity showtime = showtimeRepository.findForUpdateById(showtimeId)
                 .orElseThrow(this::showtimeNotFound);
         if (!DRAFT.equals(showtime.getStatus())) {
@@ -215,13 +224,6 @@ public class ShowtimeService { // 9.27
                     now); // 9.115
         }
         return toResponse(showtime, auditorium.getCinemaId()); // 9.116
-    }
-
-    private void assertAdmin(Jwt jwt) {
-        List<String> roles = jwt == null ? null : jwt.getClaimAsStringList("roles");
-        if (roles == null || !roles.contains("ADMIN")) {
-            throw new CinemaException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Administrator permission is required.");
-        }
     }
 
     private void validateTimes(CreateShowtimeRequest request) {

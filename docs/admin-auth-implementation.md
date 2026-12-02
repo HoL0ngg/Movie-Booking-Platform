@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi và trạng thái hiện tại
 
-Frontend đã có `/admin/login`, chặn truy cập các trang `/admin/*` trước khi đăng nhập và kiểm tra quyền `ADMIN` từ `/api/v1/me`. Phim, rạp, lịch chiếu, đặt vé và thanh toán trong admin vẫn dùng `adminService` mock; không cần viết các API quản trị đó trong giai đoạn này. Đăng nhập khách hàng `/login` vẫn là prototype riêng, không cấp quyền admin.
+Frontend dùng `/admin/login` cho `ADMIN` và `CINEMA_MANAGER`. Admin có toàn bộ workspace và quản lý tài khoản manager; Cinema Manager dùng cùng layout nhưng chỉ thấy rạp được gán, phòng/ghế và lịch chiếu. Booking/payment admin vẫn là dữ liệu demo, không hiển thị cho managers. Đăng nhập khách hàng `/login` không cấp quyền vận hành.
 
 Backend **chưa có login hoặc `/me`**. `services/auth-service` đã có entity/repository cho `users`, `roles`, `user_roles`, `refresh_sessions`, schema tham chiếu, cấu hình datasource, trace filter và lỗi chuẩn. Security của auth-service và gateway hiện `denyAll` với business API. Route gateway cho auth và `/me` đã tồn tại. File OpenAPI hiện mới là baseline, chưa định nghĩa DTO đăng nhập.
 
@@ -40,9 +40,9 @@ Response `200` dự kiến:
 { "id": "<UUID của users.id>", "email": "admin@example.test", "roles": ["ADMIN"] }
 ```
 
-Frontend gọi `/me` sau login và chỉ mở admin nếu `roles` chứa chính xác `ADMIN`, không phải `ROLE_ADMIN`. Nếu sau này JWT được chuyển thành Spring authorities, ánh xạ `ADMIN` → `ROLE_ADMIN` ở backend để dùng `hasRole("ADMIN")`; không thay đổi JSON ngoài ý muốn. `/me` đọc trạng thái ACTIVE và quyền hiện tại từ DB auth, không lấy quyền từ request body.
+Frontend gọi `/me` sau login và mở workspace cho role `ADMIN` hoặc `CINEMA_MANAGER`, dùng tên role chính xác chứ không phải `ROLE_ADMIN`. Service nhận request vẫn tự xác minh JWT và role; cinema-service kiểm tra thêm assignment tại từng rạp. `/me` đọc role hiện tại từ DB auth, không lấy quyền từ request body.
 
-Login chung có thể xác thực cả CUSTOMER; người không có ADMIN bị frontend từ chối vào workspace. Mọi API admin thật trong tương lai phải tự kiểm tra quyền ở service sở hữu, kể cả khi gọi trực tiếp bỏ qua gateway. Route guard frontend chỉ điều khiển giao diện, không bảo vệ dữ liệu server.
+Login chung có thể xác thực CUSTOMER; người không có role vận hành bị frontend từ chối. UI guard chỉ điều khiển giao diện, không bảo vệ dữ liệu server. Cinema Manager account/assignment APIs tự yêu cầu ADMIN; scoped manager APIs yêu cầu role và assignment ở cinema-service.
 
 Lỗi theo `ApiError` hiện có: `{code,message,traceId,timestamp,details}`. Quy ước đề xuất:
 
@@ -138,7 +138,7 @@ Cấp `AUTH_DB_URL`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` cho process backend và 
 
 Vite đã proxy `/api` tới `http://localhost:8080`; có thể đặt `API_PROXY_TARGET` cho target local khác. Frontend dùng `VITE_API_BASE_URL` mặc định `/api/v1`. Giá trị VITE là public bundle, không chứa secret. Khi deploy production phải cấu hình reverse proxy hoặc base URL/CORS phù hợp; Vite dev proxy không tồn tại trong bundle build.
 
-Mở `/admin/login` → nhập user ADMIN đã provision → frontend POST login → GET me bearer → quay lại trang admin đã yêu cầu. Chỉ hai API auth này cần thật; các API/data quản trị vẫn mock. Không dùng login mock của khách hàng để vào admin.
+Mở `/admin/login` → nhập tài khoản ADMIN hoặc Cinema Manager → POST login → GET me bearer → quay lại workspace. Admin tạo manager qua `/api/v1/admin/cinema-manager-accounts`, sau đó gán rạp qua cinema-service `/api/v1/admin/cinema-manager-assignments`. Hai thao tác không phải distributed transaction; UI cho phép hoàn tất assignment nếu account đã tạo mà bước gán lỗi. Không dùng login mock khách hàng để vào workspace.
 
 ## 10. Kiểm thử và tiêu chí hoàn thành
 

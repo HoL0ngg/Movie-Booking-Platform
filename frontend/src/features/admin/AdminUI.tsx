@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
-export type IconName = 'overview' | 'movies' | 'cinemas' | 'showtimes' | 'bookings' | 'payments' | 'search' | 'arrow' | 'plus' | 'close' | 'menu' | 'edit'
+export type IconName = 'overview' | 'movies' | 'cinemas' | 'showtimes' | 'bookings' | 'payments' | 'users' | 'search' | 'arrow' | 'plus' | 'close' | 'menu' | 'edit'
 const paths: Record<IconName, ReactNode> = {
   overview: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   movies: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4" /></>,
@@ -8,6 +8,7 @@ const paths: Record<IconName, ReactNode> = {
   showtimes: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 11h18M8 15h2m4 0h2m-8 3h2" /></>,
   bookings: <><path d="M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V7Z" /><path d="M15 7v2m0 3v2m0 3v2" /></>,
   payments: <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M2 10h20M6 15h3" /></>,
+  users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.2a3 3 0 0 1 0 5.6M18 14a5 5 0 0 1 3 4.6V20" /></>,
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
   arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
   plus: <path d="M12 5v14M5 12h14" />,
