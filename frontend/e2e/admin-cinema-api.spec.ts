@@ -68,12 +68,57 @@ test('draft showtimes survive reload and can be edited, published and cancelled'
   await expect(page.getByRole('cell', { name: 'Đã công bố', exact: true })).toBeVisible()
   expect(backend.writes[2].path).toBe('/showtimes/slot-0/publish')
   await expect(page.getByRole('button', { name: 'Chỉnh sửa suất slot-0' })).toHaveCount(0)
-  await page.getByRole('combobox', { name: 'Lý do hủy slot-0' }).selectOption('TECHNICAL_ISSUE')
+  const cancelButton = page.getByRole('button', { name: 'Hủy', exact: true })
+  await cancelButton.click()
+  dialog = page.getByRole('dialog', { name: 'Hủy suất chiếu' })
+  await expect(dialog).toContainText('Phim thật')
+  await expect(dialog).toContainText('yêu cầu hoàn tiền cần được xử lý riêng')
+  await dialog.getByRole('button', { name: 'Xác nhận hủy' }).click()
+  await expect(dialog).toBeVisible()
+  expect(backend.writes).toHaveLength(3)
+  await dialog.getByLabel('Lý do hủy').selectOption('TECHNICAL_ISSUE')
+  await dialog.getByRole('button', { name: 'Quay lại' }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Đã công bố', exact: true })).toBeVisible()
+  expect(backend.writes).toHaveLength(3)
+
+  await cancelButton.click()
+  await expect(dialog.getByLabel('Lý do hủy')).toHaveValue('')
+  await dialog.getByLabel('Lý do hủy').selectOption('TECHNICAL_ISSUE')
+  await dialog.getByRole('button', { name: 'Xác nhận hủy' }).click()
+  await expect(dialog).not.toBeVisible()
   await expect(page.getByRole('cell', { name: 'Đã hủy', exact: true })).toBeVisible()
+  await expect(cancelButton).toHaveCount(0)
   expect(backend.writes[3]).toMatchObject({ path: '/showtimes/slot-0/cancel', method: 'POST', body: { reasonCode: 'TECHNICAL_ISSUE' } })
+  expect(backend.writes).toHaveLength(4)
   await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'Phát hành suất', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'Đã hủy', exact: true })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('cinemat.admin-demo.v1'))).toBe('{broken')
+})
+
+test('a failed cancellation keeps the draft and the selected reason', async ({ page }) => {
+  await mockAdminAuth(page)
+  const backend = await mockCinemaAdmin(page, true)
+  const showtime = backend.showtimes[0]
+  showtime.status = 'DRAFT'
+  await page.route('**/api/v1/showtimes/*/cancel', route =>
+    route.fulfill({ status: 503, json: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Dịch vụ đang bảo trì', traceId: 'trace-cancel' } }),
+    { times: 1 })
+  await page.goto('/admin/showtimes')
+  await signInAdmin(page)
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Hủy suất chiếu' })
+  await dialog.getByLabel('Lý do hủy').selectOption('OTHER')
+  await dialog.getByRole('button', { name: 'Xác nhận hủy' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('trace-cancel')
+  await expect(dialog.getByLabel('Lý do hủy')).toHaveValue('OTHER')
+  expect(showtime.status).toBe('DRAFT')
+  expect(backend.writes).toHaveLength(0)
+
+  await dialog.getByRole('button', { name: 'Xác nhận hủy' }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Đã hủy', exact: true })).toBeVisible()
+  expect(backend.writes).toEqual([{ path: '/showtimes/slot-existing/cancel', method: 'POST', body: { reasonCode: 'OTHER' } }])
 })
 
 test('API errors show retry without falling back to browser fixtures', async ({ page }) => {

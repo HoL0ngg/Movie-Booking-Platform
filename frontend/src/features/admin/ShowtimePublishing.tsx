@@ -16,6 +16,7 @@ export function ShowtimePublishing() {
   const [params, setParams] = useSearchParams()
   const [date, setDate] = useState('')
   const [editor, setEditor] = useState<{ record?: ShowtimeDto } | null>(null)
+  const [cancelling, setCancelling] = useState<ShowtimeDto | null>(null)
   const [notice, setNotice] = useState('')
   const cinemas = useQuery({ queryKey: ['cinema-admin', 'list'], queryFn: ({ signal }) => cinemaAdminApi.list(token, signal), retry: false })
   const cinemaId = params.get('cinemaId') ?? params.get('status') ?? cinemas.data?.[0]?.id ?? ''
@@ -29,7 +30,15 @@ export function ShowtimePublishing() {
     await client.invalidateQueries({ queryKey: ['showtime'] })
   }
   const publish = useMutation({ mutationFn: (id: string) => cinemaAdminApi.publish(token, id), retry: false, onSuccess: async () => { await refresh(); setNotice('Đã phát hành suất chiếu.') } })
-  const cancel = useMutation({ mutationFn: (v: { id: string; reason: string }) => cinemaAdminApi.cancel(token, v.id, v.reason), retry: false, onSuccess: async () => { await refresh(); setNotice('Đã hủy suất chiếu.') } })
+  const cancel = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => cinemaAdminApi.cancel(token, id, reason),
+    retry: false,
+    onSuccess: async () => {
+      await refresh()
+      setNotice('Đã hủy suất chiếu.')
+      setCancelling(null)
+    },
+  })
   const busy = publish.isPending || cancel.isPending
   const error = cinemas.error ?? rooms.error ?? movies.error ?? showtimes.error
   const loading = cinemas.isPending || (!!cinema && (rooms.isPending || showtimes.isPending)) || movies.isPending
@@ -37,6 +46,20 @@ export function ShowtimePublishing() {
   const list = (showtimes.data ?? []).filter(s => !date || new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(s.startsAt)) === date).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
   const movieName = (id: string) => movies.data?.find(m => m.id === id)?.title ?? id
   const roomName = (id: string) => rooms.data?.find(r => r.id === id)?.name ?? id
+
+  function submitCancellation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!cancelling || cancel.isPending) return
+    const reason = new FormData(event.currentTarget).get('reasonCode')
+    if (typeof reason !== 'string' || !reason) return
+    setNotice('')
+    cancel.mutate({ id: cancelling.id, reason })
+  }
+
+  function closeCancellation() {
+    if (!cancel.isPending) setCancelling(null)
+  }
+
   return <>
     <PageHeading title="Lịch chiếu" description="Quản lý suất nháp, phát hành và hủy suất chiếu từ hệ thống."><button className="admin-button primary" disabled={busy || !!error || loading || !rooms.data?.length || !movies.data?.some(m => m.status === 'PUBLISHED')} onClick={() => setEditor({})}>Thêm suất chiếu</button></PageHeading>
     <section className="admin-panel">
@@ -46,14 +69,31 @@ export function ShowtimePublishing() {
         {date && <button className="admin-button" onClick={() => setDate('')}>Tất cả ngày</button>}
       </div></div>
       {notice && <p className="admin-form-note" role="status">{notice}</p>}
-      {(publish.error || cancel.error) && <p className="admin-form-error" role="alert">{cinemaErrorMessage(publish.error ?? cancel.error)}</p>}
+      {publish.error && <p className="admin-form-error" role="alert">{cinemaErrorMessage(publish.error)}</p>}
       {error ? <CinemaLoadError error={error} retry={() => { void cinemas.refetch(); void movies.refetch(); if (cinema) { void rooms.refetch(); void showtimes.refetch() } }} /> : loading ? <p className="admin-empty" role="status">Đang tải lịch chiếu…</p> : !cinema ? <Empty>Chọn một rạp có trong hệ thống để quản lý lịch chiếu.</Empty> : !list.length ? <Empty>Chưa có suất chiếu cho rạp và ngày đã chọn.</Empty> : <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Phim</th><th>Phòng</th><th>Bắt đầu</th><th>Kết thúc</th><th>Giá vé</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{list.map(s => <tr key={s.id}>
         <td>{movieName(s.movieId)}</td><td>{roomName(s.auditoriumId)}</td><td>{dateTime(s.startsAt)}</td><td>{dateTime(s.endsAt)}</td><td>{money(s.price.amountMinor)}{s.price.currency !== 'VND' && ` (${s.price.currency})`}</td><td><Status value={s.status} /></td><td><div className="admin-room-actions">
           {s.status === 'DRAFT' && <><button className="admin-button" disabled={busy} aria-label={`Chỉnh sửa suất ${s.id}`} onClick={() => setEditor({ record: s })}>Chỉnh sửa</button><button className="admin-button primary" disabled={busy} onClick={() => { publish.reset(); cancel.reset(); publish.mutate(s.id) }}>Phát hành</button></>}
-          {s.status !== 'CANCELLED' && <select key={`${s.id}-${s.status}`} aria-label={`Lý do hủy ${s.id}`} value="" disabled={busy} onChange={e => { if (e.target.value) { publish.reset(); cancel.reset(); cancel.mutate({ id: s.id, reason: e.target.value }) } }}><option value="">Hủy suất…</option>{CANCEL_REASONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>}
+          {s.status !== 'CANCELLED' && <button type="button" className="admin-button" disabled={busy} onClick={() => { publish.reset(); cancel.reset(); setCancelling(s) }}>Hủy</button>}
         </div></td>
       </tr>)}</tbody></table></div>}
     </section>
+    {cancelling && <Modal title="Hủy suất chiếu" onClose={closeCancellation}>
+      <form className="admin-form" onSubmit={submitCancellation}>
+        <p><strong>{movieName(cancelling.movieId)}</strong> · {roomName(cancelling.auditoriumId)} · {dateTime(cancelling.startsAt)}</p>
+        {cancelling.status === 'PUBLISHED' && <p className="admin-form-note">Suất chiếu sẽ được gỡ khỏi lịch công khai. Giao dịch đang chờ vẫn có thể hoàn tất. Vé đã xác nhận và yêu cầu hoàn tiền cần được xử lý riêng.</p>}
+        <label>Lý do hủy
+          <select name="reasonCode" defaultValue="" required disabled={cancel.isPending}>
+            <option value="" disabled>Chọn lý do</option>
+            {CANCEL_REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {cancel.error && <p className="admin-form-error" role="alert">{cinemaErrorMessage(cancel.error)}</p>}
+        <div className="admin-dialog-actions">
+          <button className="admin-button" type="button" disabled={cancel.isPending} onClick={closeCancellation}>Quay lại</button>
+          <button className="admin-button primary" type="submit" disabled={cancel.isPending}>{cancel.isPending ? 'Đang hủy…' : 'Xác nhận hủy'}</button>
+        </div>
+      </form>
+    </Modal>}
     {editor && <ShowtimeEditor cinemaId={cinemaId} record={editor.record} onClose={() => setEditor(null)} onSaved={async () => { await refresh(); setNotice('Đã lưu suất nháp. Phát hành để khách có thể xem suất chiếu.') }} />}
   </>
 }
