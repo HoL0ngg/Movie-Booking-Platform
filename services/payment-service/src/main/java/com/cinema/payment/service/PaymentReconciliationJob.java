@@ -20,7 +20,7 @@ import static com.cinema.payment.entity.Statuses.PROVIDER_VNPAY;
  * payment.reconcile.enabled=false.
  */
 @Component
-@ConditionalOnProperty(name = "payment.reconcile.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "payment.reconcile.enabled", havingValue = "false", matchIfMissing = true)
 public class PaymentReconciliationJob {
     private static final Logger LOG = Logger.getLogger(PaymentReconciliationJob.class.getName());
 

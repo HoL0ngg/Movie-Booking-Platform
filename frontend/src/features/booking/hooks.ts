@@ -219,7 +219,7 @@ export const useCheckout = () => {
         throw new Error("Booking không còn ở trạng thái chờ thanh toán.");
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      // await new Promise((resolve) => setTimeout(resolve, 10_000));
 
       const payment = await waitForPaymentCheckout(booking.paymentId);
 
