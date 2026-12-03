@@ -27,6 +27,16 @@ public class CinemaManagerEntity {
 
     public CinemaManagerEntity() {}
 
+    public CinemaManagerEntity(UUID cinemaId, UUID userId, Instant assignedAt) {
+        this.cinemaId = cinemaId;
+        this.userId = userId;
+        this.assignedAt = assignedAt;
+    }
+
+    public UUID getCinemaId() { return cinemaId; }
+    public UUID getUserId() { return userId; }
+    public Instant getAssignedAt() { return assignedAt; }
+
     public static class Key implements Serializable {
         public UUID cinemaId;
         public UUID userId;

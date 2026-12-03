@@ -16,4 +16,8 @@ public interface RoleRepository extends JpaRepository<RoleEntity, UUID> { // 11.
     @Query("select r.code from RoleEntity r where r.id in " // 11.19 JPQL: lấy mã role của 1 user
             + "(select ur.roleId from UserRoleEntity ur where ur.userId = :userId)") // 11.20
     List<String> findCodesByUserId(@Param("userId") UUID userId); // 11.21 :userId gắn với tham số
+
+    @Query("select ur.userId from UserRoleEntity ur where ur.roleId = "
+            + "(select r.id from RoleEntity r where r.code = :code)")
+    List<UUID> findUserIdsByRoleCode(@Param("code") String code);
 }

@@ -26,7 +26,7 @@ spring:
               metadata:
                 response-timeout: ${AUTH_RESPONSE_TIMEOUT_MS:10000}
               predicates:
-                - Path=/api/v1/auth/**,/api/v1/me
+                - Path=/api/v1/auth/**,/api/v1/me,/api/v1/admin/cinema-manager-accounts,/api/v1/admin/cinema-manager-accounts/**
             - id: movie-service
               uri: ${MOVIE_SERVICE_URL:http://localhost:8082}
               predicates:
@@ -38,7 +38,7 @@ spring:
             - id: cinema-service
               uri: ${CINEMA_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/v1/cinemas/**,/api/v1/showtimes/**,/api/v1/admin/cinemas/**,/api/v1/admin/auditoriums/**,/api/v1/admin/showtimes/**
+                - Path=/api/v1/cinemas/**,/api/v1/showtimes/**,/api/v1/manager/**,/api/v1/admin/cinemas/**,/api/v1/admin/auditoriums/**,/api/v1/admin/showtimes,/api/v1/admin/showtimes/**,/api/v1/admin/cinema-manager-assignments,/api/v1/admin/cinema-manager-assignments/**
             - id: payment-service
               uri: ${PAYMENT_SERVICE_URL:http://localhost:8085}
               predicates:

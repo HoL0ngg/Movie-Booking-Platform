@@ -102,6 +102,7 @@ paths:
   /admin/showtimes:
     get:
       operationId: listAdminShowtimes
+      description: ADMIN sees all or the requested cinema. CINEMA_MANAGER sees only its one assigned cinema; another cinemaId is forbidden.
       security: [{bearerAuth: []}]
       parameters:
         - {name: cinemaId, in: query, schema: {type: string, format: uuid}}
@@ -114,7 +115,7 @@ paths:
     parameters: [{$ref: "#/components/parameters/Id"}]
     put:
       operationId: updateDraftShowtime
-      description: ADMIN only; DRAFT only; auditorium immutable.
+      description: ADMIN or the assigned CINEMA_MANAGER; DRAFT only; auditorium immutable.
       security: [{bearerAuth: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ShowtimeInput"}}}}
       responses:
@@ -124,6 +125,94 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /admin/cinema-manager-assignments:
+    get:
+      operationId: listCinemaManagerAssignments
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Cinema and user assignment IDs}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+    post:
+      operationId: assignCinemaManager
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cinemaId, userId]
+              properties:
+                cinemaId: {type: string, format: uuid}
+                userId: {type: string, format: uuid}
+      responses:
+        "201": {description: Assigned or moved manager}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /admin/cinema-manager-assignments/{userId}:
+    delete:
+      operationId: unassignCinemaManager
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Assignment revoked}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /manager/cinema:
+    get:
+      operationId: getAssignedManagerCinema
+      description: CINEMA_MANAGER only; returns the caller's assigned cinema.
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Assigned cinema}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+    put:
+      operationId: updateAssignedManagerCinema
+      description: Updates only the caller's assigned cinema.
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Updated assigned cinema}
+        "403": {$ref: "#/components/responses/Error"}
+  /manager/cinema/auditoriums:
+    get:
+      operationId: listAssignedCinemaAuditoriums
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Auditoriums in the assigned cinema}
+        "403": {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createAssignedCinemaAuditorium
+      security: [{bearerAuth: []}]
+      responses:
+        "201": {description: Created auditorium in the assigned cinema}
+        "403": {$ref: "#/components/responses/Error"}
+  /manager/cinema/auditoriums/{id}:
+    put:
+      operationId: renameAssignedCinemaAuditorium
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {description: Renamed auditorium in the assigned cinema}
+        "403": {$ref: "#/components/responses/Error"}
+  /manager/cinema/auditoriums/{id}/seats:
+    get:
+      operationId: getAssignedCinemaSeatLayout
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {description: Seat layout in the assigned cinema}
+        "403": {$ref: "#/components/responses/Error"}
+    put:
+      operationId: updateAssignedCinemaSeatLayout
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {description: Saved seat layout in the assigned cinema}
+        "403": {$ref: "#/components/responses/Error"}
   /showtimes:
     get:
       operationId: listPublishedShowtimes

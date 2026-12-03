@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Cinema Auth Service API
   version: 0.1.0
-  description: Phase 1 contract only; operations are not implemented yet.
+  description: Authentication API, including Admin-managed Cinema Manager accounts.
 servers:
   - url: /api/v1
 paths:
@@ -38,6 +38,33 @@ paths:
       responses:
         "200": {description: Safe current-user profile}
         "401": {$ref: "#/components/responses/Error"}
+  /admin/cinema-manager-accounts:
+    get:
+      operationId: listCinemaManagerAccounts
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Cinema Manager accounts, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/CinemaManagerAccount"}}}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createCinemaManagerAccount
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, temporaryPassword]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                temporaryPassword: {type: string, minLength: 8, maxLength: 72, writeOnly: true}
+      responses:
+        "201": {description: Created Cinema Manager account, content: {application/json: {schema: {$ref: "#/components/schemas/CinemaManagerAccount"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -48,6 +75,12 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    CinemaManagerAccount:
+      type: object
+      required: [id, email]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
     Error:
       type: object
       required: [code, message, traceId, timestamp]

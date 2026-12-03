@@ -37,7 +37,9 @@ export const adminAuthApi = {
       || !Array.isArray(data.roles) || !data.roles.every(role => typeof role === 'string')) {
       throw new Error('INVALID_AUTH_RESPONSE')
     }
-    if (!data.roles.includes('ADMIN')) throw new HttpApiError('FORBIDDEN', 'Cần quyền quản trị viên.', '', 403)
+    if (!data.roles.includes('ADMIN') && !data.roles.includes('CINEMA_MANAGER')) {
+      throw new HttpApiError('FORBIDDEN', 'Tài khoản không có quyền truy cập.', '', 403)
+    }
     return data as AdminProfile
   },
 }
@@ -45,7 +47,7 @@ export const adminAuthApi = {
 export function adminAuthError(error: Error): string {
   if (error instanceof HttpApiError) {
     if (error.status === 401) return 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.'
-    if (error.status === 403) return 'Tài khoản không có quyền truy cập quản trị.'
+    if (error.status === 403) return 'Tài khoản không có quyền truy cập.'
     if (error.status === 429) return 'Bạn đã thử quá nhiều lần. Vui lòng chờ rồi đăng nhập lại.'
     if (error.status === 400) return 'Thông tin đăng nhập không hợp lệ. Vui lòng kiểm tra lại.'
   }

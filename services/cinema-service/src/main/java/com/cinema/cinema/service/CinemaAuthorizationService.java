@@ -31,4 +31,22 @@ public class CinemaAuthorizationService { // 10.10
         }
         throw new CinemaException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not have permission to manage this cinema."); // 10.23
     }
+
+    public UUID assignedCinemaId(Jwt jwt) {
+        List<String> roles = jwt == null ? null : jwt.getClaimAsStringList("roles");
+        if (roles == null || !roles.contains("CINEMA_MANAGER")) {
+            throw new CinemaException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Cinema manager permission is required.");
+        }
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return managers.findByUserId(userId).map(com.cinema.cinema.entity.CinemaManagerEntity::getCinemaId)
+                .orElseThrow(() -> new CinemaException(HttpStatus.FORBIDDEN, "CINEMA_NOT_ASSIGNED",
+                        "No cinema is assigned to this account."));
+    }
+
+    public void assertAdmin(Jwt jwt) {
+        List<String> roles = jwt == null ? null : jwt.getClaimAsStringList("roles");
+        if (roles == null || !roles.contains("ADMIN")) {
+            throw new CinemaException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Administrator permission is required.");
+        }
+    }
 }

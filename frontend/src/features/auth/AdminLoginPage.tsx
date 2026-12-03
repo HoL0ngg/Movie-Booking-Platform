@@ -5,6 +5,7 @@ import { HttpApiError } from '../../shared/apiClient'
 import { Icon } from '../admin/AdminUI'
 import { useAdminAuth } from './AdminAuthContext'
 import { adminAuthApi, adminAuthError } from './api'
+import { cinemaAdminApi } from '../admin/cinemaAdminApi'
 import { showToast } from '../../shared/toast'
 import '../admin/admin.css'
 import './admin-login.css'
@@ -17,7 +18,7 @@ export function AdminLoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const from: unknown = location.state?.from
-  const destination = typeof from === 'string' && /^\/admin(?:\/(?:movies|cinemas|showtimes|bookings|payments))?(?:\?[^#]*)?$/.test(from) ? from : '/admin'
+  const destination = typeof from === 'string' && /^\/admin(?:\/(?:movies|cinemas|showtimes|publishing|bookings|payments|cinema-managers))?(?:\?[^#]*)?$/.test(from) ? from : '/admin'
   const login = useMutation({
     retry: false,
     mutationFn: async () => {
@@ -25,22 +26,36 @@ export function AdminLoginPage() {
       const token = await adminAuthApi.login(email, password)
       const expiresAt = startedAt + token.expiresIn * 1000
       const profile = await adminAuthApi.profile(token.accessToken)
+      const managerOnly = profile.roles.includes('CINEMA_MANAGER') && !profile.roles.includes('ADMIN')
+      if (managerOnly) {
+        try {
+          await cinemaAdminApi.managerCinema(token.accessToken)
+        } catch (error) {
+          if (error instanceof HttpApiError && error.status === 403) {
+            throw new HttpApiError('FORBIDDEN', 'Tài khoản không có quyền truy cập.', error.traceId, 403)
+          }
+          throw error
+        }
+      }
       if (expiresAt <= Date.now()) throw new Error('TOKEN_EXPIRED')
       return { token, profile, expiresAt }
     },
     onSuccess: ({ token, profile, expiresAt }) => {
       setPassword('')
       establish(token, profile, expiresAt)
-      showToast('Đăng nhập quản trị thành công.', 'success')
+      showToast('Đăng nhập quản lý thành công.', 'success')
       navigate(destination, { replace: true })
     },
-    onError: (error: Error) => showToast(adminAuthError(error), 'error'),
+    onError: (error: Error) => {
+      if (error instanceof HttpApiError && error.status === 403) return
+      showToast(adminAuthError(error), 'error')
+    },
   })
   const submit = (event: FormEvent) => { event.preventDefault(); if (!login.isPending) login.mutate() }
   return <main className="admin-shell admin-login">
     <section className="admin-login-panel">
       <Link to="/" className="admin-logo"><span className="admin-logo-mark"><Icon name="movies" /></span><span>cinémat</span></Link>
-      <h1>Đăng nhập quản trị</h1>
+      <h1>Đăng nhập không gian quản trị</h1>
         <form onSubmit={submit} aria-busy={login.isPending}>
           <label htmlFor="admin-email">Email công việc</label><input id="admin-email" type="email" autoComplete="username" placeholder="ten@congty.vn" value={email} onChange={event => { setEmail(event.target.value); login.reset() }} required maxLength={254} disabled={login.isPending} />
           <label htmlFor="admin-password">Mật khẩu</label><div className="admin-login-password"><input id="admin-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Nhập mật khẩu của bạn" value={password} onChange={event => { setPassword(event.target.value); login.reset() }} required maxLength={128} disabled={login.isPending} /><button type="button" aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Ẩn' : 'Hiện'}</button></div>
