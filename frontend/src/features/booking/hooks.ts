@@ -160,9 +160,7 @@ const waitForPaymentCheckout = async (paymentId: string) => {
     }
     await new Promise((resolve) => window.setTimeout(resolve, 1000));
   }
-  throw new Error(
-    "Payment service chưa tạo xong đường dẫn thanh toán. Hãy thử lại; booking được giữ nguyên để tránh tạo giao dịch trùng.",
-  );
+  throw new Error("Lỗi hệ thống. Chờ một chút thao tác lại");
 };
 
 export const useCheckout = () => {
@@ -216,7 +214,7 @@ export const useCheckout = () => {
       if (booking.status !== "PAYMENT_PENDING") {
         attempt.current = null;
         void client.invalidateQueries({ queryKey: ["seats", showtimeId] });
-        throw new Error("Booking không còn ở trạng thái chờ thanh toán.");
+        throw new Error("Phiên thanh toán không còn hợp lệ!");
       }
 
       // await new Promise((resolve) => setTimeout(resolve, 10_000));

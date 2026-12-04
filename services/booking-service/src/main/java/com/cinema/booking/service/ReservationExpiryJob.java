@@ -26,8 +26,8 @@ public class ReservationExpiryJob {
 
     public ReservationExpiryJob(ReservationRepository reservationRepository,
             ReservationService reservationService,
-            @Value("${cinema.expiry.batch-size:100}") int batchSize,
-            @Value("${cinema.expiry.max-batches-per-run:20}") int maxBatchesPerRun) {
+            @Value("${cinema.expiry.batch-size:5}") int batchSize,
+            @Value("${cinema.expiry.max-batches-per-run:2}") int maxBatchesPerRun) {
         this.reservationRepository = reservationRepository;
         this.reservationService = reservationService;
         this.batchSize = batchSize;
@@ -40,7 +40,8 @@ public class ReservationExpiryJob {
         int failed = 0;
 
         for (int batch = 0; batch < maxBatchesPerRun; batch++) {
-            List<UUID> ids = reservationRepository.findExpiredReservationIds(Instant.now(), PageRequest.of(0, batchSize));
+            List<UUID> ids = reservationRepository.findExpiredReservationIds(Instant.now(),
+                    PageRequest.of(0, batchSize));
             if (ids.isEmpty()) {
                 break;
             }

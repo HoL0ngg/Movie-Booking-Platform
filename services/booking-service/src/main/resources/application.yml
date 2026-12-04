@@ -18,15 +18,17 @@ spring:
     hikari:
       # Supabase (remote, max_connections 60 shared by all services): keep a small warm pool,
       # ping idle connections so the pooler/NAT does not drop them, and never hang on a dead socket.
+      # Maximum 8 connections
       maximum-pool-size: 8
+      # Retain 8 ready connections
       minimum-idle: 8
       connection-timeout: 5000
       keepalive-time: 30000
       max-lifetime: 600000
       data-source-properties:
-        tcpKeepAlive: true
-        socketTimeout: 30
-        connectTimeout: 10
+        tcpKeepAlive: true #Bật TCP keep-alive ở mức hệ điều hành
+        socketTimeout: 30 # Một lệnh DB không phản hồi quá 30 giây sẽ bị hủy
+        connectTimeout: 10 # Tối đa 10 giây để mở kết nối mới
   jpa:
     open-in-view: false
     hibernate:
@@ -36,12 +38,12 @@ spring:
   sql:
     init:
       mode: never
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      connect-timeout: 2s
-      timeout: 2s
+  # data:
+  #   redis:
+  #     host: ${REDIS_HOST:localhost}
+  #     port: ${REDIS_PORT:6379}
+  #     connect-timeout: 2s
+  #     timeout: 2s
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
     consumer:
@@ -50,6 +52,7 @@ spring:
       auto-offset-reset: earliest
     listener:
       ack-mode: record
+      # Thiếu topic lúc khởi động thì không làm app sập
       missing-topics-fatal: false
     producer:
       acks: all
@@ -65,7 +68,8 @@ cinema:
 
   outbox:
     enabled: true
-    batch-size: 50
+    # mỗi lần lấy tối đa n dòng
+    batch-size: 5
     poll-delay-ms: 1500
     send-timeout-ms: 5000
     max-backoff: PT5M
@@ -77,7 +81,7 @@ cinema:
     enabled: true
     poll-delay-ms: 30000
     batch-size: 10
-    max-batches-per-run: 2
+    max-batches-per-run: 4
 
 management:
   endpoints:
