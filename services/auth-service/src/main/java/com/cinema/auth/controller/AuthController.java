@@ -18,8 +18,9 @@ import com.cinema.auth.dto.OtpChallengeResponse;
 import com.cinema.auth.dto.OtpVerifyRequest;
 import com.cinema.auth.dto.RefreshRequest; // 4.12
 import com.cinema.auth.dto.RegisterRequest;
-import com.cinema.auth.dto.TokenResponse; // 4.13
-import com.cinema.auth.service.AuthService; // 4.14
+import com.cinema.auth.dto.SetPasswordRequest; // 4.13
+import com.cinema.auth.dto.TokenResponse; // 4.14
+import com.cinema.auth.service.AuthService;
 
 import jakarta.validation.Valid; // 4.15
 
@@ -69,5 +70,11 @@ public class AuthController { // 4.19
     public TokenResponse changePassword(@AuthenticationPrincipal Jwt jwt,
                                         @Valid @RequestBody ChangePasswordRequest request) {
         return authService.changePassword(UUID.fromString(jwt.getSubject()), request);
+    }
+
+    @PostMapping("/set-password")
+    public TokenResponse setPassword(@AuthenticationPrincipal Jwt jwt,
+                                     @Valid @RequestBody SetPasswordRequest request) {
+        return authService.setPassword(UUID.fromString(jwt.getSubject()), request);
     }
 }

@@ -1,6 +1,7 @@
-package com.cinema.auth.dto; // 7.17
+package com.cinema.auth.dto;
 
-import java.util.List; // 7.18
+import java.util.List;
 
-public record MeResponse(String id, String email, List<String> roles) { // 7.19 Chỉ field an toàn, không có password_hash
+public record MeResponse(String id, String email, List<String> roles,
+                         boolean hasPassword, boolean googleLinked) {
 }

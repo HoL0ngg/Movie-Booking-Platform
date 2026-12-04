@@ -55,6 +55,12 @@ public class UserEntity { // 12.7
         this.updatedAt = now; // JPA tự UPDATE khi commit (entity đang managed trong @Transactional)
     }
 
+    public static final String NO_PASSWORD = "!"; // không phải hash BCrypt, nghĩa là chưa có mật khẩu
+
+    public boolean hasPassword() {
+        return passwordHash != null && !passwordHash.startsWith("!");
+    }
+
     public void changePassword(String newHash, Instant now) {
         this.passwordHash = newHash;
         this.updatedAt = now;

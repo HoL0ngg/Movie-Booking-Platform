@@ -47,7 +47,8 @@ public class SecurityConfiguration { // 3.23
                         .requestMatchers(HttpMethod.GET, "/internal/v1/users/*/email").permitAll() // 3.36 Mở ở Security; token nội bộ kiểm trong controller (gateway không route /internal)
                         .requestMatchers("/api/v1/admin/cinema-manager-accounts", "/api/v1/admin/cinema-manager-accounts/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/auth/logout", "/api/v1/me").authenticated() // 3.37 Bắt buộc Bearer hợp lệ
-                        .requestMatchers("/api/v1/auth/logout", "/api/v1/auth/change-password", "/api/v1/me").authenticated() // 3.37 Bắt buộc Bearer hợp lệ
+                        .requestMatchers("/api/v1/auth/logout", "/api/v1/auth/change-password",
+                                "/api/v1/auth/set-password", "/api/v1/me").authenticated()
                         .anyRequest().denyAll()) // 3.38 Còn lại từ chối
                 .oauth2ResourceServer(oauth -> oauth // 3.39 Bật xác thực Bearer JWT
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())) // 3.40

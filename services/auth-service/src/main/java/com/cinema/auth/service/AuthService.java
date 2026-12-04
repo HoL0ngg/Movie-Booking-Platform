@@ -1,7 +1,7 @@
 package com.cinema.auth.service; // 8.1
 
-import java.time.Instant; // 8.2
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.StandardCharsets; // 8.2
+import java.time.Instant;
 import java.util.List; // 8.3
 import java.util.Locale; // 8.4
 import java.util.UUID; // 8.5
@@ -14,25 +14,26 @@ import org.springframework.transaction.annotation.Transactional; // 8.10
 
 import com.cinema.auth.config.JwtProperties; // 8.11
 import com.cinema.auth.dto.ChangePasswordRequest;
-import com.cinema.auth.dto.GoogleLoginRequest;
 import com.cinema.auth.dto.CinemaManagerAccountResponse;
 import com.cinema.auth.dto.CreateCinemaManagerRequest;
+import com.cinema.auth.dto.GoogleLoginRequest;
 import com.cinema.auth.dto.LoginRequest; // 8.12
 import com.cinema.auth.dto.MeResponse; // 8.13
 import com.cinema.auth.dto.OtpChallengeResponse;
 import com.cinema.auth.dto.OtpVerifyRequest;
 import com.cinema.auth.dto.RefreshRequest; // 8.14
 import com.cinema.auth.dto.RegisterRequest;
-import com.cinema.auth.dto.TokenResponse; // 8.15
-import com.cinema.auth.entity.RefreshSessionEntity; // 8.16
-import com.cinema.auth.entity.RoleEntity; // 8.17
-import com.cinema.auth.entity.UserEntity; // 8.18
-import com.cinema.auth.entity.UserRoleEntity; // 8.19
-import com.cinema.auth.exception.AuthException; // 8.20
-import com.cinema.auth.repository.RefreshSessionRepository; // 8.21 Vi phạm unique/FK ở DB
-import com.cinema.auth.repository.RoleRepository; // 8.22
-import com.cinema.auth.repository.UserRepository; // 8.23
-import com.cinema.auth.repository.UserRoleRepository; // 8.24
+import com.cinema.auth.dto.SetPasswordRequest; // 8.15
+import com.cinema.auth.dto.TokenResponse; // 8.16
+import com.cinema.auth.entity.RefreshSessionEntity; // 8.17
+import com.cinema.auth.entity.RoleEntity; // 8.18
+import com.cinema.auth.entity.UserEntity; // 8.19
+import com.cinema.auth.entity.UserRoleEntity; // 8.20
+import com.cinema.auth.exception.AuthException; // 8.21 Vi phạm unique/FK ở DB
+import com.cinema.auth.repository.RefreshSessionRepository; // 8.22
+import com.cinema.auth.repository.RoleRepository; // 8.23
+import com.cinema.auth.repository.UserRepository; // 8.24
+import com.cinema.auth.repository.UserRoleRepository;
 @Service // 8.26 Bean chứa logic nghiệp vụ
 public class AuthService { // 8.27
 
@@ -120,8 +121,7 @@ public class AuthService { // 8.27
         if (user == null) { // [A5] chưa có tài khoản → ĐĂNG KÝ
             RoleEntity role = roleRepository.findByCode(DEFAULT_ROLE)
                     .orElseThrow(() -> new IllegalStateException("Role CUSTOMER chưa được seed"));
-            String unusableHash = passwordEncoder.encode(UUID.randomUUID().toString()); // mật khẩu ngẫu nhiên, không ai biết
-            user = new UserEntity(UUID.randomUUID(), normalized, normalized, unusableHash, g.sub(), ACTIVE, now);
+            user = new UserEntity(UUID.randomUUID(), normalized, normalized, UserEntity.NO_PASSWORD, g.sub(), ACTIVE, now);
             try {
                 userRepository.saveAndFlush(user);
             } catch (DataIntegrityViolationException ex) { // 2 request song song cùng email/sub
@@ -141,7 +141,8 @@ public class AuthService { // 8.27
         private UserEntity authenticate(LoginRequest request) { // email + mật khẩu (code cũ của login)
         return userRepository.findByEmailNormalized(request.email().trim().toLowerCase(Locale.ROOT))
                 .filter(found -> ACTIVE.equals(found.getStatus()))
-                .filter(found -> passwordEncoder.matches(request.password(), found.getPasswordHash()))
+                .filter(found -> found.hasPassword()
+                        && passwordEncoder.matches(request.password(), found.getPasswordHash()))
                 .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
                         "Email or password is incorrect."));
     }
@@ -183,7 +184,7 @@ public class AuthService { // 8.27
     public MeResponse me(UUID userId) { // 8.96
         UserEntity user = userRepository.findById(userId) // 8.97
                 .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication is required.")); // 8.98 Token hợp lệ nhưng user đã bị xóa
-        return new MeResponse(user.getId().toString(), user.getEmail(), roleRepository.findCodesByUserId(userId)); // 8.99
+        return new MeResponse(user.getId().toString(), user.getEmail(), roleRepository.findCodesByUserId(userId), user.hasPassword(), user.getGoogleSub() != null);
     }
 
     @Transactional(readOnly = true)
@@ -245,6 +246,10 @@ public class AuthService { // 8.27
                 .filter(found -> ACTIVE.equals(found.getStatus()))
                 .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED,
                         "AUTHENTICATION_REQUIRED", "Authentication is required."));
+        if (!user.hasPassword()) {
+            throw new AuthException(HttpStatus.CONFLICT,
+                    "PASSWORD_NOT_SET", "This account has no password yet. Use set-password.");
+        }
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new AuthException(HttpStatus.BAD_REQUEST,
                     "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
@@ -258,5 +263,23 @@ public class AuthService { // 8.27
         userRepository.saveAndFlush(user); // flush trước: revokeAll... có clearAutomatically sẽ xóa persistence context
         refreshSessionRepository.revokeAllActiveByUserId(userId, now); // đăng xuất mọi thiết bị
         return issueTokens(user, roleRepository.findCodesByUserId(userId), now); // thiết bị này vẫn đăng nhập
+    }
+
+    
+    @Transactional
+    public TokenResponse setPassword(UUID userId, SetPasswordRequest request) {
+        UserEntity user = userRepository.findById(userId)
+                .filter(found -> ACTIVE.equals(found.getStatus()))
+                .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED,
+                        "AUTHENTICATION_REQUIRED", "Authentication is required."));
+        if (user.hasPassword()) {
+            throw new AuthException(HttpStatus.CONFLICT,
+                    "PASSWORD_ALREADY_SET", "Use change-password instead.");
+        }
+        Instant now = Instant.now();
+        user.changePassword(passwordEncoder.encode(request.newPassword()), now);
+        userRepository.saveAndFlush(user);
+        refreshSessionRepository.revokeAllActiveByUserId(userId, now);
+        return issueTokens(user, roleRepository.findCodesByUserId(userId), now);
     }
 }

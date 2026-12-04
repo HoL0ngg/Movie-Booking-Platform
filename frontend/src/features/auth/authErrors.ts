@@ -21,6 +21,8 @@ const byCode: Record<string, string> = {
   ACCOUNT_DISABLED: 'Tài khoản đã bị khóa.',
   INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
   PASSWORD_UNCHANGED: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+  PASSWORD_NOT_SET: 'Tài khoản chưa có mật khẩu. Hãy đặt mật khẩu trước.',
+  PASSWORD_ALREADY_SET: 'Tài khoản đã có mật khẩu. Hãy dùng chức năng đổi mật khẩu.',
   
 }
 
