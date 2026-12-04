@@ -68,6 +68,12 @@ public class SecurityConfiguration {
                                                 .permitAll()
                                                 .pathMatchers("/api/v1/reservations/**", "/api/v1/bookings/**")
                                                 .permitAll()
+                                                // Booking and payment services enforce staff roles and scope.
+                                                .pathMatchers(HttpMethod.GET, "/api/v1/admin/bookings",
+                                                                "/api/v1/admin/payments/by-booking/*")
+                                                .permitAll()
+                                                .pathMatchers(HttpMethod.POST, "/api/v1/admin/bookings/*/cancel")
+                                                .permitAll()
                                                 .pathMatchers("/api/v1/payments/**").permitAll()
                                                 .anyExchange().denyAll())
                                 .build();

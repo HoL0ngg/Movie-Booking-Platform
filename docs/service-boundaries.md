@@ -19,6 +19,8 @@ Status: Phase 0 baseline
 
 Cinema-manager assignments belong to `cinema-service` (`cinema_managers`), while role membership and account credentials remain owned by `auth-service`. Admin account creation and cinema assignment are separate local operations. A manager has one assignment; scoped cinema-service APIs expose only that cinema's configuration and schedules. Showtime create/publish/cancel commands authorize ADMIN or a CINEMA_MANAGER assigned to that cinema. Manager-account and assignment administration require ADMIN. User IDs remain logical references with no access to the auth database.
 
+Booking-service checks a Cinema Manager's current assignment through cinema-service before reading its own bookings for that cinema. Booking-service also owns the Admin pending-booking cancellation command. Payment-service owns the Admin payment summary and continues to determine payment outcomes. See [ADR-015](ADR/ADR-015-staff-ticket-management.md).
+
 `ai-service` uses one Spring AI structured-output call to extract a validated catalog query. Java calls the movie/cinema public APIs as needed and renders factual results directly, without a second model call or prompt cache. Schedule queries cover at most eight consecutive days within 90 days; absent dates default to today in Asia/Ho_Chi_Minh. Invalid queries request clarification; owner API failures are distinguished from empty results. Chat remains temporarily unauthenticated; production authorization/request limits are still required. No seat availability, booking/payment operations or cross-service SQL. See [ADR-014](ADR/ADR-014-structured-ai-catalog-queries.md).
 
 1. The owning service is the only writer and the only SQL reader of its database.

@@ -18,7 +18,7 @@ export function AdminLoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const from: unknown = location.state?.from
-  const destination = typeof from === 'string' && /^\/admin(?:\/(?:movies|cinemas|showtimes|publishing|bookings|payments|cinema-managers))?(?:\?[^#]*)?$/.test(from) ? from : '/admin'
+  const destination = typeof from === 'string' && /^\/admin(?:\/(?:movies|cinemas|showtimes|publishing|tickets|bookings|payments|cinema-managers))?\/?(?:\?[^#]*)?$/.test(from) ? from : '/admin'
   const login = useMutation({
     retry: false,
     mutationFn: async () => {

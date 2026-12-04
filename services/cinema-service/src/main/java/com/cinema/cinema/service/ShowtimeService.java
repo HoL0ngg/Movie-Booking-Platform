@@ -133,7 +133,7 @@ public class ShowtimeService { // 9.27
         if (cinemaByAuditorium.isEmpty()) {
             return List.of();
         }
-        return showtimeRepository.findByAuditoriumIdInOrderByStartsAtAsc(cinemaByAuditorium.keySet()).stream()
+        return showtimeRepository.findByAuditoriumIdInOrderByCreatedAtDescIdAsc(cinemaByAuditorium.keySet()).stream()
                 .map(s -> toResponse(s, cinemaByAuditorium.get(s.getAuditoriumId())))
                 .toList();
     }

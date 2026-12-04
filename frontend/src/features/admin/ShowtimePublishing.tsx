@@ -10,6 +10,10 @@ import { dateTime, Empty, Modal, money, PageHeading, Status } from './AdminUI'
 const localDateTime = (value: string) => { const date = new Date(value); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16) }
 const CANCEL_REASONS = [['MOVIE_PULLED', 'Gỡ phim'], ['TECHNICAL_ISSUE', 'Sự cố kỹ thuật'], ['LOW_DEMAND', 'Ít khách'], ['OTHER', 'Khác']] as const
 
+function normalizeMovieTitle(value: string) {
+  return value.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd')
+}
+
 export function ShowtimePublishing() {
   const token = useAdminAuth().session!.token
   const profile = useAdminProfile().data
@@ -46,7 +50,7 @@ export function ShowtimePublishing() {
   const error = cinemas.error ?? rooms.error ?? movies.error ?? showtimes.error
   const loading = cinemas.isPending || (!!cinema && (rooms.isPending || showtimes.isPending)) || movies.isPending
   const zone = cinema?.timezone ?? 'Asia/Ho_Chi_Minh'
-  const list = (showtimes.data ?? []).filter(s => !date || new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(s.startsAt)) === date).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+  const list = (showtimes.data ?? []).filter(s => !date || new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(s.startsAt)) === date)
   const movieName = (id: string) => movies.data?.find(m => m.id === id)?.title ?? id
   const roomName = (id: string) => rooms.data?.find(r => r.id === id)?.name ?? id
 
@@ -104,10 +108,18 @@ export function ShowtimePublishing() {
 function ShowtimeEditor({ cinemaId, manager = false, record, onClose, onSaved }: { cinemaId: string; manager?: boolean; record?: ShowtimeDto; onClose: () => void; onSaved: () => Promise<void> }) {
   const token = useAdminAuth().session!.token
   const [validation, setValidation] = useState('')
+  const [movieSearch, setMovieSearch] = useState('')
+  const [selectedMovieId, setSelectedMovieId] = useState(record?.movieId ?? '')
   const rooms = useQuery({ queryKey: ['cinema-admin', cinemaId, 'rooms'], queryFn: ({ signal }) => cinemaAdminApi.rooms(token, cinemaId, signal, manager), retry: false })
   const movies = useQuery({ queryKey: [manager ? 'published-movies' : 'admin-movies', 'list'], queryFn: ({ signal }) => manager ? cinemaAdminApi.scheduleMovies(signal) : movieAdminApi.list(token), retry: false })
   const save = useMutation({ mutationFn: (input: CreateShowtimeInput) => record ? cinemaAdminApi.update(token, record.id, input) : cinemaAdminApi.create(token, input), retry: false, onSuccess: async () => { await onSaved(); onClose() } })
   const close = () => { if (!save.isPending) onClose() }
+  const movieQuery = normalizeMovieTitle(movieSearch)
+  const availableMovies = (movies.data ?? []).filter(movie => movie.id === record?.movieId
+    || (manager ? ['NOW_SHOWING', 'COMING_SOON'].includes(movie.status) : movie.status === 'PUBLISHED'))
+  const matchingMovies = availableMovies.filter(movie => normalizeMovieTitle(movie.title).includes(movieQuery))
+  const movieId = selectedMovieId || matchingMovies[0]?.id || ''
+  const keepSelectedMovie = selectedMovieId && !matchingMovies.some(movie => movie.id === selectedMovieId)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (save.isPending) return
@@ -123,7 +135,17 @@ function ShowtimeEditor({ cinemaId, manager = false, record, onClose, onSaved }:
   return <Modal title={record ? 'Chỉnh sửa suất nháp' : 'Thêm suất chiếu'} onClose={close}>
     {error ? <CinemaLoadError error={error} retry={() => { void rooms.refetch(); void movies.refetch() }} /> : rooms.isPending || movies.isPending ? <p role="status">Đang tải dữ liệu…</p> : <form className="admin-form" onSubmit={submit}>
       <fieldset className="admin-form" disabled={save.isPending}>
-        <label>Phim<select name="movieId" required defaultValue={record?.movieId}>{movies.data?.filter(m => (manager ? ['NOW_SHOWING', 'COMING_SOON'].includes(m.status) : m.status === 'PUBLISHED') || m.id === record?.movieId).map(m => <option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
+        <label>Tìm tên phim<input type="search" value={movieSearch} onChange={event => setMovieSearch(event.target.value)} /></label>
+        {movieQuery && !matchingMovies.length && <p className="admin-form-note" role="status">Không tìm thấy phim phù hợp.</p>}
+        <label>Phim
+          <select name="movieId" required value={movieId} onChange={event => setSelectedMovieId(event.target.value)}>
+            <option value="" disabled>Chọn phim</option>
+            {keepSelectedMovie && <optgroup label="Đang chọn">
+              <option value={selectedMovieId}>{availableMovies.find(movie => movie.id === selectedMovieId)?.title ?? selectedMovieId}</option>
+            </optgroup>}
+            {matchingMovies.map(movie => <option key={movie.id} value={movie.id}>{movie.title}</option>)}
+          </select>
+        </label>
         <label>Phòng chiếu<select name="auditoriumId" required disabled={!!record} defaultValue={record?.auditoriumId}>{rooms.data?.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
         <p className="admin-form-note">Nhập thời gian theo múi giờ thiết bị ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
         <div className="admin-form-row"><label>Bắt đầu<input name="startsAt" type="datetime-local" required defaultValue={record ? localDateTime(record.startsAt) : ''} /></label><label>Kết thúc<input name="endsAt" type="datetime-local" required defaultValue={record ? localDateTime(record.endsAt) : ''} /></label></div>
@@ -131,7 +153,7 @@ function ShowtimeEditor({ cinemaId, manager = false, record, onClose, onSaved }:
         <label>Giá vé ({record?.price.currency ?? 'VND'})<input name="price" type="number" min="0" step="1" required defaultValue={record?.price.amountMinor ?? 95000} /></label>
       </fieldset>
       {(validation || save.error) && <p className="admin-form-error" role="alert">{validation || cinemaErrorMessage(save.error)}</p>}
-      <div className="admin-dialog-actions"><button className="admin-button" type="button" disabled={save.isPending} onClick={close}>Hủy</button><button className="admin-button primary" disabled={save.isPending}>{save.isPending ? 'Đang lưu…' : 'Lưu suất nháp'}</button></div>
+      <div className="admin-dialog-actions"><button className="admin-button" type="button" disabled={save.isPending} onClick={close}>Hủy</button><button className="admin-button primary" disabled={save.isPending || !movieId}>{save.isPending ? 'Đang lưu…' : 'Lưu suất nháp'}</button></div>
     </form>}
   </Modal>
 }

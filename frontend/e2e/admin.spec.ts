@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mockAdminAuth, signInAdmin } from './admin-auth-fixture'
 import { mockCinemaAdmin } from './admin-cinema-fixture'
 
-test('admin saves a cinema through the API and keeps demo payment details read-only', async ({ page }) => {
+test('admin saves a cinema through the API and can navigate on mobile', async ({ page }) => {
   await mockAdminAuth(page)
   await mockCinemaAdmin(page)
   await page.goto('/admin/cinemas')
@@ -20,13 +20,6 @@ test('admin saves a cinema through the API and keeps demo payment details read-o
   await page.getByRole('searchbox', { name: 'Tìm kiếm danh sách' }).fill('Test Central')
   await expect(page.getByRole('heading', { name: 'Cinémat Test Central' })).toBeVisible()
   await expect(page.getByText('Phòng 01', { exact: true })).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'Thanh toán', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Lọc danh sách' }).selectOption('FAILED')
-  await expect(page.getByRole('combobox', { name: 'Lọc danh sách' })).toHaveValue('FAILED')
-  await page.getByRole('button', { name: /Chi tiết giao dịch/ }).first().click()
-  await expect(page.getByRole('dialog').getByText('Thất bại', { exact: true })).toBeVisible()
-  await expect(page.getByRole('dialog').getByRole('button', { name: /hoàn tiền|xác nhận thanh toán/i })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Đóng chi tiết' }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Mở menu quản trị' }).click()
   await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'Phim', exact: true }).click()

@@ -70,6 +70,50 @@ paths:
       responses:
         "200": {description: Confirmed ticket entitlement}
         "409": {$ref: "#/components/responses/Error"}
+  /admin/bookings:
+    get:
+      operationId: listStaffBookings
+      description: ADMIN can list all records. CINEMA_MANAGER can list only records from the assigned cinema.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+        - name: status
+          in: query
+          schema: {$ref: "#/components/schemas/BookingStatus"}
+      responses:
+        "200":
+          description: Booking page ordered by creation time and ID descending
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StaffBookingPage"}
+        "400": {description: Invalid pagination or status}
+        "401": {description: Missing or invalid bearer token}
+        "403": {description: Not a staff account or no assigned cinema}
+        "503": {description: Cinema assignment cannot be verified}
+  /admin/bookings/{bookingId}/cancel:
+    post:
+      operationId: cancelPendingBookingAsStaff
+      description: ADMIN can cancel a pending booking. Late verified payment success follows refund compensation.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: bookingId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, enum: [CUSTOMER_REQUEST, CHECKOUT_ISSUE, OTHER]}
+      responses:
+        "204": {description: Booking cancelled or previously cancelled}
+        "400": {description: Invalid booking ID or reason}
+        "401": {description: Missing or invalid bearer token}
+        "403": {description: ADMIN role required}
+        "404": {description: Booking not found}
+        "409": {description: Current booking state does not allow cancellation}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -91,6 +135,44 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    BookingStatus:
+      type: string
+      enum: [PAYMENT_PENDING, CONFIRMED, CANCELLED, REFUND_PENDING, REFUNDED]
+    StaffBookingPage:
+      type: object
+      required: [items, page, hasNext]
+      properties:
+        page: {type: integer, minimum: 0}
+        hasNext: {type: boolean}
+        items:
+          type: array
+          items:
+            type: object
+            required: [bookingId, showtimeId, cinemaId, movieId, paymentId, status, amountMinor, currency, createdAt, confirmedAt, showtimeStartsAt, seats]
+            properties:
+              bookingId: {type: string, format: uuid}
+              showtimeId: {type: string, format: uuid}
+              cinemaId: {type: string, format: uuid}
+              movieId: {type: string, format: uuid}
+              paymentId:
+                type: [string, "null"]
+                format: uuid
+                description: Null for CINEMA_MANAGER
+              status: {$ref: "#/components/schemas/BookingStatus"}
+              amountMinor: {type: integer, minimum: 0, format: int64}
+              currency: {type: string, pattern: "^[A-Z]{3}$"}
+              createdAt: {type: string, format: date-time}
+              confirmedAt: {type: [string, "null"], format: date-time}
+              showtimeStartsAt: {type: string, format: date-time}
+              seats:
+                type: array
+                items:
+                  type: object
+                  required: [seatId, seatLabel, priceMinor]
+                  properties:
+                    seatId: {type: string, format: uuid}
+                    seatLabel: {type: string}
+                    priceMinor: {type: integer, minimum: 0, format: int64}
     Error:
       type: object
       required: [code, message, traceId, timestamp]

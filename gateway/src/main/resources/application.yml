@@ -34,7 +34,7 @@ spring:
             - id: booking-service
               uri: ${BOOKING_SERVICE_URL:http://localhost:8084}
               predicates:
-                - Path=/api/v1/reservations/**,/api/v1/bookings/**,/api/v1/showtimes/*/seats
+                - Path=/api/v1/reservations/**,/api/v1/bookings/**,/api/v1/admin/bookings,/api/v1/admin/bookings/**,/api/v1/showtimes/*/seats
             - id: cinema-service
               uri: ${CINEMA_SERVICE_URL:http://localhost:8083}
               predicates:
@@ -42,7 +42,7 @@ spring:
             - id: payment-service
               uri: ${PAYMENT_SERVICE_URL:http://localhost:8085}
               predicates:
-                - Path=/api/v1/payments/**
+                - Path=/api/v1/payments/**,/api/v1/admin/payments/by-booking/*
           httpclient:
             connect-timeout: 2000
             response-timeout: 5s
