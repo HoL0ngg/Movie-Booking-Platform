@@ -37,6 +37,19 @@ public class ChatService {
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final Pattern JSON_FENCE = Pattern.compile("\\A```(?:json)?\\h*\\R(.*?)\\R```\\z",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final int CASE_INSENSITIVE_VIETNAMESE = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final String MOVIE_TITLE = "(?<title>\"[^\"\\r\\n]{1,160}\"|“[^”\\r\\n]{1,160}”|[^?!\\r\\n]{1,160}?)";
+    private static final Pattern DURATION_AFTER_TITLE = Pattern.compile(
+            "phim\\h+" + MOVIE_TITLE + "\\h+(?:dài\\h+bao\\h+(?:lâu|nhiêu\\h+phút)"
+                    + "|(?:có\\h+)?thời\\h+lượng\\h+(?:là\\h+)?bao\\h+nhiêu(?:\\h+phút)?)\\h*[?.!]*",
+            CASE_INSENSITIVE_VIETNAMESE);
+    private static final Pattern DURATION_BEFORE_TITLE = Pattern.compile(
+            "thời\\h+lượng\\h+(?:của\\h+)?phim\\h+" + MOVIE_TITLE
+                    + "\\h+(?:là\\h+)?bao\\h+nhiêu(?:\\h+phút)?\\h*[?.!]*",
+            CASE_INSENSITIVE_VIETNAMESE);
+    private static final Pattern MOVIE_REFERENCE = Pattern.compile("(?:đó|này|ấy|kia|nào|gì|vừa\\h+.+|thứ\\h+.+)",
+            CASE_INSENSITIVE_VIETNAMESE);
+    private static final String EXTRACTION_RETRY = "Cinemate chưa phân tích xong câu hỏi. Bạn thử lại sau một lát nhé.";
     private static final int MAX_HISTORY_MESSAGE_LENGTH = 4000;
     private static final ResponseFormat JSON_OBJECT = ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build();
     private static final Map<String, Object> EXTRACTION_OPTIONS = Map.of("reasoning", Map.of("effort", "none"));
@@ -107,6 +120,13 @@ public class ChatService {
     }
 
     public ChatResponse chat(ChatRequest request) {
+        String movieTitle = namedMovieDurationTitle(request.message());
+        if (movieTitle != null) {
+            log.info("AI catalog query recognized directly: intent=MOVIES, requestType=DURATION");
+            return answer(request.message(), new CatalogQuery(CatalogQuery.Intent.MOVIES, movieTitle,
+                    null, null, null, null, null, null, null, null));
+        }
+
         List<Message> messages = new ArrayList<>();
         for (ChatMessage message : request.history()) {
             messages.add(message.role() == ChatMessage.Role.USER
@@ -124,7 +144,7 @@ public class ChatService {
         if (raw == null || raw.isBlank() || "LENGTH".equalsIgnoreCase(finishReason)) {
             log.info("AI catalog extraction returned no complete content: finishReason={}, model={}", finishReason,
                     extraction == null ? "unknown" : extraction.getMetadata().getModel());
-            return new ChatResponse("Cinemate chưa phân tích xong câu hỏi. Bạn thử lại sau một lát nhé.");
+            return new ChatResponse(EXTRACTION_RETRY);
         }
         CatalogQuery query;
         try {
@@ -141,17 +161,38 @@ public class ChatService {
             query = mapper.treeToValue(json, CatalogQuery.class);
         } catch (RuntimeException invalidOutput) {
             log.info("AI catalog extraction could not be parsed: reason=INVALID_JSON");
-            return new ChatResponse(CatalogQueryService.CLARIFICATION);
+            return new ChatResponse(EXTRACTION_RETRY);
         }
         if (query == null || query.intent() == null) {
             log.info("AI catalog extraction omitted a query intent: reason=MISSING_INTENT");
-            return new ChatResponse(CatalogQueryService.CLARIFICATION);
+            return new ChatResponse(EXTRACTION_RETRY);
         }
         log.info("AI catalog extraction completed: intent={}, model={}", query.intent(), extraction.getMetadata().getModel());
+        return answer(request.message(), query);
+    }
+
+    private ChatResponse answer(String question, CatalogQuery query) {
         var result = queries.answer(query);
         if (!result.hasMatches()) return new ChatResponse(result.message());
 
-        return new ChatResponse(composeAnswer(request.message(), query, result.message()), result.cards());
+        return new ChatResponse(composeAnswer(question, query, result.message()), result.cards());
+    }
+
+    private static String namedMovieDurationTitle(String question) {
+        String text = question.strip();
+        var match = DURATION_AFTER_TITLE.matcher(text);
+        if (!match.matches()) {
+            match = DURATION_BEFORE_TITLE.matcher(text);
+            if (!match.matches()) return null;
+        }
+        String title = match.group("title").strip();
+        if (title.length() > 1 && ((title.startsWith("\"") && title.endsWith("\""))
+                || (title.startsWith("“") && title.endsWith("”")))) {
+            title = title.substring(1, title.length() - 1).strip();
+        } else if (MOVIE_REFERENCE.matcher(title).matches()) {
+            return null;
+        }
+        return title.isBlank() ? null : title;
     }
 
     private static String unwrapJson(String raw) {

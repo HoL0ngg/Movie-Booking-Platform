@@ -17,6 +17,7 @@ import com.cinema.ai.dto.ChatMessage;
 import com.cinema.ai.dto.ChatRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
@@ -79,9 +80,47 @@ class ChatServiceTest {
                 null, null, null, null, null);
         when(queries.answer(query)).thenReturn(new CatalogQueryService.Result("Không có kết quả"));
 
-        assertThat(service.chat(new ChatRequest("Phim Film Ticket Fixture dài bao nhiêu phút?", List.of())).message())
+        assertThat(service.chat(new ChatRequest("Cho tôi thông tin về Film Ticket Fixture.", List.of())).message())
                 .isEqualTo("Không có kết quả");
         verify(queries).answer(query);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Phim Film Ticket Fixture dài bao nhiêu phút? | Film Ticket Fixture
+            Phim “Đào, Phở và Piano” có thời lượng bao nhiêu phút? | Đào, Phở và Piano
+            Thời lượng của phim Mưa Đỏ là bao nhiêu phút? | Mưa Đỏ
+            PHIM \"What If...?\" dài bao lâu? | What If...?
+            """)
+    void queriesExplicitMovieDurationBeforeUsingModelAndKeepsApiResultIfProviderFails(String question, String title) {
+        var query = new CatalogQuery(CatalogQuery.Intent.MOVIES, title, null, null, null, null, null, null, null, null);
+        var match = new ChatCard(UUID.randomUUID(), title, null, 100, null);
+        String facts = title + " | thời lượng 100 phút";
+        when(queries.answer(query)).thenReturn(new CatalogQueryService.Result(facts, true, List.of(match)));
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(model.call(any(Prompt.class))).thenThrow(mock(OpenAIException.class));
+
+        var answer = service.chat(new ChatRequest(question, List.of()));
+
+        assertThat(answer.message()).isEqualTo(facts);
+        assertThat(answer.cards()).containsExactly(match);
+        var calls = inOrder(queries, model);
+        calls.verify(queries).answer(query);
+        calls.verify(model).call(any(Prompt.class));
+        verify(model).call(any(Prompt.class));
+    }
+
+    @Test
+    void leavesReferencesToTheConversationExtractor() {
+        respond("{\"intent\":\"MOVIES\",\"movieQuery\":\"Phim A\"}");
+        var query = new CatalogQuery(CatalogQuery.Intent.MOVIES, "Phim A", null, null, null, null, null, null, null, null);
+        when(queries.answer(query)).thenReturn(new CatalogQueryService.Result("Không có kết quả"));
+
+        service.chat(new ChatRequest("Phim đó dài bao lâu?", List.of(new ChatMessage(ChatMessage.Role.USER, "Tìm phim A"))));
+
+        var calls = inOrder(model, queries);
+        calls.verify(model).call(any(Prompt.class));
+        calls.verify(queries).answer(query);
     }
 
     @Test
@@ -101,7 +140,7 @@ class ChatServiceTest {
         when(model.getOptions()).thenReturn(ChatOptions.builder().build());
         when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(
                 new AssistantMessage(""), ChatGenerationMetadata.builder().finishReason("LENGTH").build()))));
-        assertThat(service.chat(new ChatRequest("Phim A dài bao lâu?", List.of())).message())
+        assertThat(service.chat(new ChatRequest("Phim đó dài bao lâu?", List.of())).message())
                 .contains("thử lại");
         verifyNoInteractions(queries);
     }
@@ -122,8 +161,7 @@ class ChatServiceTest {
     void malformedOutputCannotTriggerApiOrchestration(String output) {
         respond(output);
         // Null/absent intent is also validated before orchestration.
-        assertThat(service.chat(new ChatRequest("Tra cứu", List.of())).message())
-                .isEqualTo(CatalogQueryService.CLARIFICATION);
+        assertThat(service.chat(new ChatRequest("Tra cứu", List.of())).message()).contains("chưa phân tích");
         verifyNoInteractions(queries);
     }
 

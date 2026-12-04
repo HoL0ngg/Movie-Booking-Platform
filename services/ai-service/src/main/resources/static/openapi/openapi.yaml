@@ -7,12 +7,14 @@ info:
     and model openrouter/free. Enable with AI_CHAT_PROVIDER=openai
     and server-side OPENROUTER_API_KEY. Provider defaults to openai;
     explicitly set AI_CHAT_PROVIDER=none to disable chat.
-    This prototype chat endpoint is unauthenticated. Each turn extracts a structured
-    query; Java validates and calls read-only movie/cinema public APIs as needed.
+    This prototype chat endpoint is unauthenticated. Java can recognize common duration
+    questions for named movies directly. Other questions use structured model extraction.
+    Java validates the query and calls read-only movie and cinema public APIs as needed.
     Schedules span at most eight days within the next 90 days; missing dates default
     to today in Asia/Ho_Chi_Minh. The model composes answers from matching API facts,
     with Java rendering as a fallback if composition fails.
-    Malformed queries return clarification. Seat availability, booking and payment
+    Ambiguous queries return clarification. Unusable extraction output asks the user to retry.
+    Seat availability, booking and payment
     operations are not supported; model output is never proof of availability or price.
 servers:
   - url: http://localhost:8087
