@@ -55,7 +55,7 @@ export function adminAuthError(error: Error): string {
 }
 
 type TokenRes = { accessToken: string; refreshToken: string }
-type MeRes = { id: string; email: string; roles: string[] }
+type MeRes = { id: string; email: string; roles: string[]; hasPassword: boolean; googleLinked: boolean }
 const save = (d: TokenRes) => tokenStorage.set({ accessToken: d.accessToken, refreshToken: d.refreshToken })
 
 export type OtpChallenge = { expiresIn: number; resendAfter: number }
@@ -69,6 +69,10 @@ export const authService = {
   save(await authedRequest<TokenRes>('/auth/change-password', {
     method: 'POST', body: JSON.stringify({ currentPassword, newPassword }),
   })),
+  setPassword: async (newPassword: string) =>
+    save(await authedRequest<TokenRes>('/auth/set-password', {
+      method: 'POST', body: JSON.stringify({ newPassword }),
+    })),
   verifyOtp: async (email: string, otp: string) =>
     save(await authedRequest<TokenRes>('/auth/register/otp/verify', { method: 'POST', body: JSON.stringify({ email: email.trim(), otp }) })),
   loginWithGoogle: async (idToken: string) =>
@@ -76,7 +80,7 @@ export const authService = {
   me: async (): Promise<User | null> => {
     if (!tokenStorage.get()) return null
     const m = await authedRequest<MeRes>('/me')
-    return { id: m.id, email: m.email, name: m.email.split('@')[0] }
+        return { id: m.id, email: m.email, name: m.email.split('@')[0], hasPassword: m.hasPassword, googleLinked: m.googleLinked }
   },
   logout: async () => {
     const t = tokenStorage.get()

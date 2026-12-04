@@ -72,5 +72,5 @@ export interface Payment {
   amount: Money
   status: PaymentStatus
 }
-export interface User { id: string; name: string; email: string }
+export interface User { id: string; name: string; email: string; hasPassword?: boolean; googleLinked?: boolean }
 export interface ApiError { code: string; message: string; traceId: string }
