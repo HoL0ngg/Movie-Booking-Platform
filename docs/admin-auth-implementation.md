@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi và trạng thái hiện tại
 
-Frontend dùng `/admin/login` cho `ADMIN` và `CINEMA_MANAGER`. Admin có toàn bộ workspace và quản lý tài khoản manager; Cinema Manager dùng cùng layout nhưng chỉ thấy rạp được gán, phòng/ghế và lịch chiếu. Booking/payment admin vẫn là dữ liệu demo, không hiển thị cho managers. Đăng nhập khách hàng `/login` không cấp quyền vận hành.
+Frontend dùng `/admin/login` cho `ADMIN` và `CINEMA_MANAGER`. Admin có toàn bộ workspace và quản lý tài khoản manager. Cinema Manager dùng cùng layout để xem rạp được gán, phòng, ghế, lịch chiếu và đơn vé của rạp đó. Chỉ Admin được xem tóm tắt thanh toán và hủy đơn đang chờ. Đăng nhập khách hàng `/login` không cấp quyền vận hành.
 
 Backend **chưa có login hoặc `/me`**. `services/auth-service` đã có entity/repository cho `users`, `roles`, `user_roles`, `refresh_sessions`, schema tham chiếu, cấu hình datasource, trace filter và lỗi chuẩn. Security của auth-service và gateway hiện `denyAll` với business API. Route gateway cho auth và `/me` đã tồn tại. File OpenAPI hiện mới là baseline, chưa định nghĩa DTO đăng nhập.
 

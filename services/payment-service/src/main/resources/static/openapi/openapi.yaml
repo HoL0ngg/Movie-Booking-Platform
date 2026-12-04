@@ -6,6 +6,23 @@ info:
 servers:
   - url: /
 paths:
+  /api/v1/admin/payments/by-booking/{bookingId}:
+    get:
+      operationId: getAdminPaymentByBooking
+      description: ADMIN only. Returns the payment service's current status for a booking.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: bookingId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Payment summary without checkout or provider transaction details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminPayment"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {description: Missing or invalid bearer token}
+        "403": {description: ADMIN role required}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/payments/{paymentId}:
     get:
       operationId: getPayment
@@ -50,6 +67,17 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    AdminPayment:
+      type: object
+      required: [paymentId, bookingId, status, amountMinor, currency, createdAt, updatedAt]
+      properties:
+        paymentId: {type: string, format: uuid}
+        bookingId: {type: string, format: uuid}
+        status: {type: string}
+        amountMinor: {type: integer, format: int64}
+        currency: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
     Error:
       type: object
       required: [code, message, traceId, timestamp]

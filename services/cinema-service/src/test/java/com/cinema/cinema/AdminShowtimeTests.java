@@ -78,21 +78,26 @@ class AdminShowtimeTests {
     }
 
     @Test
-    void adminListIncludesDraftPublishedAndCancelledWithinCinema() {
+    void adminListIncludesAllStatusesAndSortsByCreationWithinCinema() {
         ShowtimeResponse draft = showtimes.create(ADMIN, request(auditoriumId, START));
         ShowtimeResponse published = showtimes.create(ADMIN, request(auditoriumId, START.plusSeconds(10800)));
         showtimes.publish(ADMIN, UUID.fromString(published.id()));
         ShowtimeResponse cancelled = showtimes.create(ADMIN, request(auditoriumId, START.plusSeconds(21600)));
         showtimes.cancel(ADMIN, UUID.fromString(cancelled.id()), new CancelShowtimeRequest("ADMIN_CANCELLED"));
+        jdbc.update("UPDATE showtimes SET created_at = CAST(? AS timestamptz) WHERE id IN (?, ?)",
+                "2026-01-01T10:00:00Z", UUID.fromString(draft.id()), UUID.fromString(cancelled.id()));
+        jdbc.update("UPDATE showtimes SET created_at = CAST(? AS timestamptz) WHERE id = ?",
+                "2026-01-01T11:00:00Z", UUID.fromString(published.id()));
 
-        assertThat(showtimes.listForAdmin(ADMIN, cinemaId)).extracting(ShowtimeResponse::status)
-                .containsExactly("DRAFT", "PUBLISHED", "CANCELLED");
+        List<String> tiedIds = List.of(draft.id(), cancelled.id()).stream().sorted().toList();
+        assertThat(showtimes.listForAdmin(ADMIN, cinemaId)).extracting(ShowtimeResponse::id)
+                .containsExactly(published.id(), tiedIds.get(0), tiedIds.get(1));
         assertThat(showtimes.listForAdmin(ADMIN, null)).extracting(ShowtimeResponse::id)
                 .contains(draft.id(), published.id(), cancelled.id());
         assertThat(showtimes.listByCinema(cinemaId, START.atZone(java.time.ZoneOffset.UTC).toLocalDate(), null))
                 .extracting(ShowtimeResponse::id).containsExactly(published.id());
         assertThatThrownBy(() -> showtimes.listForAdmin(jwt("CINEMA_MANAGER"), null))
-                .isInstanceOf(CinemaException.class).hasMessageContaining("Administrator");
+                .isInstanceOf(CinemaException.class).hasMessageContaining("No cinema is assigned");
         assertThatThrownBy(() -> showtimes.get(UUID.fromString(draft.id())))
                 .isInstanceOf(CinemaException.class).hasMessageContaining("not found");
     }
@@ -206,12 +211,13 @@ class AdminShowtimeTests {
     private void awaitRoomLockWait() {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
-            Long waiting = jdbc.queryForObject("""
-                    SELECT count(*) FROM pg_stat_activity
-                    WHERE datname = current_database() AND pid <> pg_backend_pid()
-                      AND wait_event_type = 'Lock' AND query LIKE '%auditoriums%'
-                    """, Long.class);
-            if (waiting != null && waiting > 0) {
+            Boolean waiting = jdbc.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM pg_locks
+                        WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                    )
+                    """, Boolean.class);
+            if (Boolean.TRUE.equals(waiting)) {
                 return;
             }
             java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));

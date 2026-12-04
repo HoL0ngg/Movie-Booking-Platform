@@ -9,6 +9,7 @@ import com.cinema.booking.messaging.BookingConfirmedPayload;
 import com.cinema.booking.messaging.EventTypes;
 import com.cinema.booking.dto.BookingResponse;
 import com.cinema.booking.dto.ReservedSeat;
+import com.cinema.booking.dto.StaffBookingPage;
 import com.cinema.booking.entity.BookingEntity;
 import com.cinema.booking.entity.BookingItemEntity;
 import com.cinema.booking.entity.ReservationEntity;
@@ -24,6 +25,7 @@ import static com.cinema.booking.entity.Statuses.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +41,10 @@ public class BookingService {
     public record Failure(HttpStatus status, String reason) {
     }
 
-    private record SeatReference(UUID bookingId, UUID showtimeId, UUID seatId, long priceMinor) {
+    private record SeatReference(UUID showtimeId, UUID seatId, long priceMinor) {
+    }
+
+    private record SeatKey(UUID showtimeId, UUID seatId) {
     }
 
     private final ReservationRepository reservationRepository;
@@ -259,8 +264,32 @@ public class BookingService {
         }
     }
 
+    @Transactional
+    public void cancelPendingAsStaff(UUID bookingId, UUID actorUserId, String reason) {
+        // Fetch only the immutable association, so a concurrent payment cannot leave a stale booking
+        // in the persistence context before we take the reservation and booking locks.
+        UUID reservationId = bookingRepository.findReservationIdById(bookingId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn đặt vé"));
+        var reservation = reservationRepository.lockById(reservationId).orElseThrow();
+        var booking = bookingRepository.lockByReservationId(reservationId).orElseThrow();
+        if (BOOKING_CANCELLED.equals(booking.getStatus())) {
+            return;
+        }
+        if (!BOOKING_PAYMENT_PENDING.equals(booking.getStatus())
+                || !RES_PAYMENT_PENDING.equals(reservation.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể hủy đơn đang chờ thanh toán");
+        }
+        var items = reservationSeatRepository.findAllByReservationIdOrderBySeatId(reservationId);
+        cancelPendingBooking(reservation, booking, items, reason, RES_RELEASED, actorUserId);
+    }
+
     private void cancelPendingBooking(ReservationEntity reservation,
             BookingEntity booking, List<ReservationSeatEntity> items, String reason, String reservationStatus) {
+        cancelPendingBooking(reservation, booking, items, reason, reservationStatus, null);
+    }
+
+    private void cancelPendingBooking(ReservationEntity reservation, BookingEntity booking,
+            List<ReservationSeatEntity> items, String reason, String reservationStatus, UUID actorUserId) {
         Instant now = Instant.now();
         for (var item : items) {
             showtimeSeatRepository.lockSeat(reservation.getShowtimeId(), item.getSeatId()).ifPresent(seat -> {
@@ -283,7 +312,8 @@ public class BookingService {
         List<UUID> seatIds = items.stream().map(ReservationSeatEntity::getSeatId).toList();
         outboxService.record(EventTypes.BOOKING_CANCELLED, 1, booking.getId(), new BookingCancelledPayload(
                 booking.getId(), reservation.getId(), booking.getPaymentId(), booking.getUserId(),
-                booking.getShowtimeId(), seatIds, reason, now, booking.getAmountMinor(), booking.getCurrency()));
+                booking.getShowtimeId(), seatIds, reason, now, booking.getAmountMinor(), booking.getCurrency(),
+                actorUserId));
         if (RES_EXPIRED.equals(reservationStatus)) {
             outboxService.record(EventTypes.SEAT_HOLD_EXPIRED, 1, reservation.getId(),
                     new SeatHoldExpiredPayload(reservation.getId(), reservation.getUserId(),
@@ -337,8 +367,34 @@ public class BookingService {
     public List<BookingResponse> list(UUID userId, int limit) {
         var bookings = bookingRepository.findAllByUserIdOrderByCreatedAtDesc(
                 userId, PageRequest.of(0, Math.min(Math.max(limit, 1), 50)));
+        var seatsByBooking = seatsByBooking(bookings);
+        return bookings.stream().map(b -> new BookingResponse(
+                b.getId(), b.getReservationId(), b.getShowtimeId(), b.getPaymentId(), b.getStatus(),
+                b.getAmountMinor(), b.getCurrency(), b.getConfirmedAt(),
+                seatsByBooking.getOrDefault(b.getId(), List.of())))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public StaffBookingPage listStaffBookings(UUID cinemaId, String status, int page, int size) {
+        var bookings = bookingRepository.findStaffBookings(cinemaId, status, PageRequest.of(page, size));
+        var seatsByBooking = seatsByBooking(bookings.getContent().stream()
+                .map(BookingRepository.StaffBookingRow::getBooking).toList());
+        var items = bookings.getContent().stream().map(row -> {
+            var booking = row.getBooking();
+            var showtime = row.getShowtime();
+            return new StaffBookingPage.Item(booking.getId(), booking.getShowtimeId(), showtime.getMovieId(),
+                    showtime.getCinemaId(), cinemaId == null ? booking.getPaymentId() : null,
+                    booking.getStatus(), booking.getAmountMinor(), booking.getCurrency(), booking.getCreatedAt(),
+                    booking.getConfirmedAt(), showtime.getStartsAt(),
+                    seatsByBooking.getOrDefault(booking.getId(), List.of()));
+        }).toList();
+        return new StaffBookingPage(items, page, bookings.hasNext());
+    }
+
+    private Map<UUID, List<ReservedSeat>> seatsByBooking(List<BookingEntity> bookings) {
         if (bookings.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
 
         var itemsByBooking = bookingItemRepository
@@ -362,13 +418,13 @@ public class BookingService {
             var bookingItems = itemsByBooking.getOrDefault(booking.getId(), List.of());
             if (!bookingItems.isEmpty()) {
                 seatsByBooking.put(booking.getId(), bookingItems.stream()
-                        .map(item -> new SeatReference(item.getBookingId(), item.getShowtimeId(),
+                        .map(item -> new SeatReference(item.getShowtimeId(),
                                 item.getSeatId(), item.getPriceMinor()))
                         .toList());
             } else {
                 seatsByBooking.put(booking.getId(), reservationSeatsByReservation
                         .getOrDefault(booking.getReservationId(), List.of()).stream()
-                        .map(item -> new SeatReference(booking.getId(), item.getShowtimeId(),
+                        .map(item -> new SeatReference(item.getShowtimeId(),
                                 item.getSeatId(), item.getPriceMinor()))
                         .toList());
             }
@@ -376,22 +432,21 @@ public class BookingService {
 
         // Resolve seat labels in batches, including retained reservation seats for
         // pending/cancelled bookings.
-        Map<UUID, String> labels = new HashMap<>();
+        Map<SeatKey, String> labels = new HashMap<>();
         seatsByBooking.values().stream().flatMap(List::stream)
                 .collect(Collectors.groupingBy(SeatReference::showtimeId,
                         Collectors.mapping(SeatReference::seatId, Collectors.toList())))
                 .forEach((showtimeId, seatIds) -> showtimeSeatRepository
                         .findAllByShowtimeIdAndSeatIdIn(showtimeId, seatIds)
-                        .forEach(s -> labels.put(s.getSeatId(), s.getSeatLabel())));
+                        .forEach(s -> labels.put(new SeatKey(showtimeId, s.getSeatId()), s.getSeatLabel())));
 
-        return bookings.stream().map(b -> new BookingResponse(
-                b.getId(), b.getReservationId(), b.getShowtimeId(), b.getPaymentId(), b.getStatus(),
-                b.getAmountMinor(), b.getCurrency(), b.getConfirmedAt(),
-                seatsByBooking.getOrDefault(b.getId(), List.of()).stream()
+        return seatsByBooking.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+                entry -> entry.getValue().stream()
+                        .sorted(Comparator.comparing(SeatReference::seatId))
                         .map(seat -> new ReservedSeat(
-                                seat.seatId(), labels.get(seat.seatId()), seat.priceMinor()))
-                        .toList()))
-                .toList();
+                                seat.seatId(), labels.get(new SeatKey(seat.showtimeId(), seat.seatId())),
+                                seat.priceMinor()))
+                        .toList()));
     }
 
 }

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.cinema.payment.common.Hashes;
+import com.cinema.payment.dto.AdminPaymentResponse;
 import com.cinema.payment.dto.PaymentResponse;
 import com.cinema.payment.dto.RefundResponse;
 import com.cinema.payment.entity.PaymentAttemptEntity;
@@ -163,6 +164,13 @@ public class PaymentService {
         return paymentRepository.findByIdAndUserId(paymentId, userId)
                 .map(this::toResponse)
                 .orElseThrow(() -> notFound());
+    }
+
+    @Transactional(readOnly = true)
+    public AdminPaymentResponse getForAdminByBooking(UUID bookingId) {
+        PaymentEntity payment = paymentRepository.findByBookingId(bookingId).orElseThrow(PaymentService::notFound);
+        return new AdminPaymentResponse(payment.getId(), payment.getBookingId(), payment.getStatus(),
+                payment.getAmountMinor(), payment.getCurrency(), payment.getCreatedAt(), payment.getUpdatedAt());
     }
 
     @Transactional(readOnly = true)

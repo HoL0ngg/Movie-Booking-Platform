@@ -9,9 +9,12 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.cinema.booking.filter.TraceIdFilter;
 
@@ -36,6 +39,12 @@ public class ApiExceptionHandler {
                 .map(error -> Map.of("field", error.getPropertyPath().toString(), "message", error.getMessage()))
                 .toList();
         return badRequest(request, Map.of("violations", violations));
+    }
+
+    @ExceptionHandler({ HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class })
+    ResponseEntity<ApiError> handleInvalidRequest(HttpServletRequest request) {
+        return badRequest(request, Map.of());
     }
 
     private ResponseEntity<ApiError> badRequest(HttpServletRequest request, Map<String, Object> details) {

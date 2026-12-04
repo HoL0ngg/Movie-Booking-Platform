@@ -23,6 +23,9 @@ Credentials remain in Render environment variables, never browser variables.
 Pooled usernames append `.<project-ref>`. Gateway and AI have no database.
 Gateway requires the six `*_SERVICE_URL` variables. All JWT-using services share
 the existing `AUTH_JWT_SECRET`; auth/notification share `INTERNAL_API_TOKEN`.
+Set `CINEMA_SERVICE_URL` on booking-service as well so it can verify the current
+cinema assignment before serving Cinema Manager ticket lists. Use the cinema-service
+origin configured on the gateway and keep the same JWT issuer and signing secret.
 Redis is the Free disposable `movie-booking-demo-redis` in Singapore. Auth and
 booking use `REDIS_HOST`/`REDIS_PORT`; seat ownership remains in PostgreSQL.
 

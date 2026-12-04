@@ -107,7 +107,7 @@ paths:
       parameters:
         - {name: cinemaId, in: query, schema: {type: string, format: uuid}}
       responses:
-        "200": {description: All statuses ordered by start, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Showtime"}}}}}
+        "200": {description: "All statuses ordered by creation time descending, then ID ascending", content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Showtime"}}}}}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}

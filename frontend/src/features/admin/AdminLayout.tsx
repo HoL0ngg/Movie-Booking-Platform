@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { adminService, type AdminData } from './adminService'
 import { Icon, type IconName } from './AdminUI'
@@ -11,21 +11,19 @@ export const adminNavigation: { path: string; label: string; icon: IconName }[] 
   { path: 'movies', label: 'Phim', icon: 'movies' },
   { path: 'cinemas', label: 'Rạp chiếu phim', icon: 'cinemas' },
   { path: 'showtimes', label: 'Lịch chiếu', icon: 'showtimes' },
-  { path: 'publishing', label: 'Phát hành suất', icon: 'showtimes' },
-  { path: 'bookings', label: 'Đặt vé', icon: 'bookings' },
-  { path: 'payments', label: 'Thanh toán', icon: 'payments' },
+  { path: 'tickets', label: 'Quản lý vé', icon: 'bookings' },
   { path: 'cinema-managers', label: 'Tài khoản quản lý rạp', icon: 'users' },
 ]
 export function AdminLayout() {
   const { logout } = useAdminAuth()
   const { data: profile } = useAdminProfile()
   const managerMode = !!profile?.roles.includes('CINEMA_MANAGER') && !profile.roles.includes('ADMIN')
-  const navigation = managerMode ? adminNavigation.filter(item => ['', 'cinemas', 'showtimes', 'publishing'].includes(item.path)) : adminNavigation
+  const navigation = managerMode ? adminNavigation.filter(item => ['', 'cinemas', 'showtimes', 'tickets'].includes(item.path)) : adminNavigation
   const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()
   const section = navigation.find(item => location.pathname === `/admin${item.path ? `/${item.path}` : ''}`)?.label ?? 'Quản trị'
-  const realPage = /^\/admin\/(movies|cinemas|showtimes|publishing|cinema-managers)\/?$/.test(location.pathname)
-  const query = useQuery({ queryKey: ['admin-demo'], queryFn: adminService.list, enabled: !realPage && !managerMode })
+  const demoOverview = !!useMatch('/admin') && !managerMode
+  const query = useQuery({ queryKey: ['admin-demo'], queryFn: adminService.list, enabled: demoOverview })
   return <div className="admin-shell">
     <a className="admin-skip" href="#admin-content">Chuyển đến nội dung</a>
     <aside className={`admin-sidebar ${menuOpen ? 'is-open' : ''}`}>
@@ -37,7 +35,7 @@ export function AdminLayout() {
     <div className="admin-main">
       <header className="admin-topbar"><div className="admin-breadcrumb"><button className="admin-icon-button admin-menu-button" aria-label="Mở menu quản trị" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" /></button><strong>{section}</strong></div><div className="admin-topbar-right"><span className="admin-today">{new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: 'long', year: 'numeric' })}</span><button className="admin-button" onClick={logout}>Đăng xuất</button></div></header>
       <main id="admin-content" className="admin-content" tabIndex={-1}>
-        {realPage || managerMode ? <Outlet /> : query.isPending ? <div className="admin-empty" role="status">Đang tải không gian quản trị…</div> : query.isError ? <div className="admin-empty" role="alert"><h2>Không thể tải dữ liệu</h2><p>{query.error.message}</p><button className="admin-button" onClick={() => void query.refetch()}>Thử lại</button></div> : <Outlet context={query.data satisfies AdminData} />}
+        {!demoOverview ? <Outlet /> : query.isPending ? <div className="admin-empty" role="status">Đang tải không gian quản trị…</div> : query.isError ? <div className="admin-empty" role="alert"><h2>Không thể tải dữ liệu</h2><p>{query.error.message}</p><button className="admin-button" onClick={() => void query.refetch()}>Thử lại</button></div> : <Outlet context={query.data satisfies AdminData} />}
         <div className="admin-page-footer"><span>© {new Date().getFullYear()} Cinémat</span><span></span></div>
       </main>
     </div>

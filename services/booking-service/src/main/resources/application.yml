@@ -60,6 +60,8 @@ spring:
         enable.idempotence: true
 
 cinema:
+  catalog:
+    base-url: ${CINEMA_SERVICE_URL:http://localhost:8083}
   messaging:
     showtime-topic: cinema.showtime-events.v1
     booking-topic: cinema.booking-events.v1

@@ -27,6 +27,7 @@ import com.cinema.cinema.entity.SeatEntity;
 import com.cinema.cinema.entity.ShowtimeEntity;
 import com.cinema.cinema.exception.CinemaException;
 import com.cinema.cinema.repository.AuditoriumRepository;
+import com.cinema.cinema.repository.CinemaManagerRepository;
 import com.cinema.cinema.repository.CinemaRepository;
 import com.cinema.cinema.repository.SeatRepository;
 import com.cinema.cinema.repository.ShowtimeRepository;
@@ -41,7 +42,7 @@ class ShowtimeRulesTests {
     private final OutboxService outbox = mock(OutboxService.class);
     private final CinemaRepository cinemas = mock(CinemaRepository.class);
     private final ShowtimeService service = new ShowtimeService(repository, auditoriums, cinemas,
-            seats, outbox, mock(CinemaAuthorizationService.class));
+            seats, outbox, new CinemaAuthorizationService(mock(CinemaManagerRepository.class)));
     private final UUID roomId = UUID.randomUUID();
     private final UUID showtimeId = UUID.randomUUID();
     private final Instant start = Instant.parse("2035-01-01T10:00:00Z");
@@ -49,13 +50,18 @@ class ShowtimeRulesTests {
             .subject(UUID.randomUUID().toString()).claim("roles", List.of("ADMIN")).build();
 
     @Test
-    void listingAndEditingRequireAdminBeforeReadingData() {
+    void customersCannotListOrEditAdminShowtimes() {
         Jwt customer = Jwt.withTokenValue("test").header("alg", "none").subject("customer")
                 .claim("roles", List.of("CUSTOMER")).build();
-        assertThatThrownBy(() -> service.listForAdmin(customer, null)).isInstanceOf(CinemaException.class);
+        assertThatThrownBy(() -> service.listForAdmin(customer, null))
+                .isInstanceOf(CinemaException.class).hasMessageContaining("Cinema manager permission");
+        verifyNoInteractions(repository, auditoriums, cinemas, outbox);
+
+        ShowtimeEntity draft = load("DRAFT");
         assertThatThrownBy(() -> service.updateDraft(customer, showtimeId, request(roomId, start.plusSeconds(7200))))
-                .isInstanceOf(CinemaException.class);
-        verifyNoInteractions(repository, auditoriums, outbox);
+                .isInstanceOf(CinemaException.class).hasMessageContaining("permission to manage this cinema");
+        assertThat(draft.getPriceMinor()).isEqualTo(100000L);
+        verifyNoInteractions(outbox);
     }
 
     @ParameterizedTest

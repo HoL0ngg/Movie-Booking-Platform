@@ -22,6 +22,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     client.removeQueries({ queryKey: ['cinema-admin'] })
     client.removeQueries({ queryKey: ['cinema-manager-accounts'] })
     client.removeQueries({ queryKey: ['cinema-manager-assignments'] })
+    client.removeQueries({ queryKey: ['admin-tickets'] })
   }
   useEffect(() => {
     if (!session) return
@@ -33,6 +34,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       client.removeQueries({ queryKey: ['cinema-admin'] })
       client.removeQueries({ queryKey: ['cinema-manager-accounts'] })
       client.removeQueries({ queryKey: ['cinema-manager-assignments'] })
+      client.removeQueries({ queryKey: ['admin-tickets'] })
     }, Math.max(0, session.expiresAt - Date.now()))
     return () => window.clearTimeout(timer)
   }, [session, client])
@@ -63,8 +65,8 @@ export function RequireAdmin() {
   }
   if (profile.isPending) return <div className="admin-shell admin-empty" role="status">Đang xác thực tài khoản…</div>
   const managerOnly = profile.data?.roles.includes('CINEMA_MANAGER') && !profile.data?.roles.includes('ADMIN')
-  const managerPaths = ['/admin', '/admin/', '/admin/cinemas', '/admin/showtimes', '/admin/publishing']
-  if (managerOnly && !managerPaths.includes(location.pathname)) {
+  const managerPaths = ['/admin', '/admin/cinemas', '/admin/showtimes', '/admin/publishing', '/admin/tickets', '/admin/bookings', '/admin/payments']
+  if (managerOnly && !managerPaths.includes(location.pathname.replace(/\/$/, ''))) {
     return <Navigate to="/admin" replace />
   }
   return <Outlet />

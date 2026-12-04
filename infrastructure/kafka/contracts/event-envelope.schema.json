@@ -288,7 +288,10 @@
         "showtimeId": { "$ref": "#/$defs/Uuid" },
         "seatIds": { "$ref": "#/$defs/UuidList" },
         "reasonCode": { "type": "string", "minLength": 1 },
-        "cancelledAt": { "type": "string", "format": "date-time" }
+        "cancelledAt": { "type": "string", "format": "date-time" },
+        "amountMinor": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "actorUserId": { "$ref": "#/$defs/Uuid" }
       },
       "additionalProperties": false
     },

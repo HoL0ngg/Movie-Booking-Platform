@@ -74,7 +74,7 @@ Admin movie input contains `title` (nonblank, max 160, trimmed), nullable `synop
 
 Delete archives instead of removing the ID or historical metadata. Archiving/unpublishing removes the movie from public catalog reads; it does not cancel existing cinema-owned showtimes, release seats, refund payments or change booking snapshots. Editing catalog duration does not reschedule existing showtimes. An admin may restore a movie by changing its lifecycle back to DRAFT/PUBLISHED. These metadata operations do not publish business-critical events or participate in booking/payment workflows. POST create is not idempotent: the UI disables duplicate submissions and does not retry mutations automatically; after an ambiguous network failure, reload the list before submitting again. Concurrent full updates use last committed input; edit-conflict/version UI is not implemented.
 
-The admin movie page reads/writes only these APIs and invalidates admin/public movie queries after success. Cinema, room, physical-seat and schedule administration also use owner APIs (see below). Overview, booking and payment administration remain isolated read-only demo fixtures; their totals and movie names are not synchronized with the real catalog. The form exposes the fields the backend persists; original title, age rating, director, cast and ratings have no persistence contract yet. Genres are selected from existing records; genre CRUD is outside movie CRUD.
+The admin movie page reads/writes only these APIs and invalidates admin/public movie queries after success. Cinema, room, physical-seat and schedule administration also use owner APIs (see below). The admin overview still shows demo fixtures. The ticket workspace reads bookings and payment summaries from their owning services. The movie form exposes the fields the backend persists; original title, age rating, director, cast and ratings have no persistence contract yet. Genres are selected from existing records; genre CRUD is outside movie CRUD.
 
 Implemented public movie reads return an array for list and one object for detail. Fields: `id` (UUID), `title`, nullable `synopsis`, nullable `posterUrl`, `durationMinutes`, nullable `releaseDate`, derived `status` (`NOW_SHOWING/COMING_SOON`) and `genres` (names). Only lifecycle `PUBLISHED` records are exposed; draft/archived details return `404 MOVIE_NOT_FOUND`. Future release dates in UTC are coming soon; current, past or absent dates are now showing. Optional `query` matches title substrings and `genre` matches a genre name, both case-insensitive. Invalid status or malformed UUID returns `400 VALIDATION_ERROR`. Cursor pagination is not implemented. The frontend falls back to a local poster placeholder. Credits and ratings are not part of this response.
 
@@ -110,7 +110,7 @@ Gateway security forwards these cinema admin paths and preserves the bearer head
 | `PUT /admin/auditoriums/{id}` | `{name}` | Renamed auditorium; cinema cannot change |
 | `GET /admin/auditoriums/{id}/seats` | — | Physical seats, ordered by row and number |
 | `PUT /admin/auditoriums/{id}/seats` | `{seats: [...]}` | Atomically replaced physical layout |
-| `GET /admin/showtimes?cinemaId=...` | Optional cinema UUID | All statuses, ordered by start |
+| `GET /admin/showtimes?cinemaId=...` | Optional cinema UUID | All statuses, ordered by creation time descending, then ID ascending |
 | `PUT /admin/showtimes/{id}` | Same fields as create below | Updated DRAFT; auditorium cannot change |
 | `POST /showtimes` | `{auditoriumId, movieId, startsAt, endsAt, salesCloseAt, priceMinor, currency}` | `201` DRAFT |
 | `POST /showtimes/{id}/publish` | — | PUBLISHED showtime; repeat returns existing result |
@@ -140,6 +140,12 @@ Before deploying, apply the additive [seat-layout upgrade](../services/cinema-se
 | `GET /api/v1/bookings/{bookingId}` | Read booking/Saga status | Does not infer success from frontend redirect |
 | `GET /api/v1/bookings/by-payment/{paymentId}` | Find the current user's booking by payment ID | Returns `404` until booking-service processes the verified payment result; never exposes another user's booking |
 | `GET /api/v1/bookings/{bookingId}/ticket` | Read confirmed ticket entitlement | `409 BOOKING_NOT_CONFIRMED` while pending; only confirmed owner/support |
+| `GET /api/v1/admin/bookings` | List bookings for administrators and cinema managers | Zero-based `page`, `size` 1–50, optional `status`; returns `{items,page,hasNext}` ordered by creation time and ID descending |
+| `POST /api/v1/admin/bookings/{bookingId}/cancel` | ADMIN cancels a pending booking | `{reason}` accepts `CUSTOMER_REQUEST`, `CHECKOUT_ISSUE` or `OTHER`; `204` on success or when already cancelled and `409` for other states |
+
+The staff booking list verifies the token at booking-service. The service resolves a cinema manager's current assignment through cinema-service using the verified caller token and a 2-second connect and 3-second read timeout. Missing assignments return `403` and an unavailable assignment dependency returns `503`. The database filters the booking-service showtime snapshots by the assigned cinema before paginating. The list omits customer identity and returns `paymentId: null` for managers.
+
+Manual cancellation releases only the seats still owned by the pending booking and records `BookingCancelled` and `ReservationReleased` in the same transaction. The `BookingCancelled` event records the staff actor ID and a fixed reason code. Verified payment received after cancellation uses the existing Saga compensation path.
 
 Reservation request:
 
@@ -173,6 +179,7 @@ Seat availability returns the explicit states `AVAILABLE`, `HELD`, `PAYMENT_PEND
 |---|---|---|
 | `GET /api/v1/payments/{paymentId}` | Read authorized payment/checkout state | May return provider checkout instruction while pending; never exposes secrets |
 | `GET /api/v1/payments/{paymentId}/refunds` | Read authorized refund state | Customer/support view, filtered fields |
+| `GET /api/v1/admin/payments/by-booking/{bookingId}` | Read the payment summary for a booking | ADMIN only. The response contains `paymentId`, `bookingId`, `status`, `amountMinor`, `currency`, `createdAt`, and `updatedAt`. A booking without a payment record returns `404 PAYMENT_NOT_FOUND`. |
 | `POST /provider-webhooks/{provider}` | Provider server-to-server ingress | Dedicated route, raw-byte signature support, provider-specific authentication; not a user API |
 
 Payment creation is triggered by `PaymentRequested`, not an unaudited frontend call. `paymentId` is a stable command identity reserved by booking and becomes the primary payment identity owned/persisted by payment service. Before the asynchronous request has been consumed, status lookup may return retryable `404 PAYMENT_NOT_READY`; it never starts another payment. Once the payment row exists, its requested/provider-pending state is returned normally.

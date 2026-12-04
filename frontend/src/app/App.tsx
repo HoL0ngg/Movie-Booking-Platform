@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './AppShell'
 import { AuthPage } from '../features/auth/AuthPage'
 import { CheckoutPage } from '../features/booking/CheckoutPage'
@@ -11,7 +11,8 @@ import { SeatPage } from '../features/booking/SeatPage'
 import { ShowtimesPage } from '../features/booking/ShowtimesPage'
 import { SuccessPage } from '../features/booking/SuccessPage'
 import { AdminLayout } from '../features/admin/AdminLayout'
-import { AdminOverview, AdminRecords } from '../features/admin/AdminPages'
+import { AdminOverview } from '../features/admin/AdminPages'
+import { TicketManagement } from '../features/admin/TicketManagement'
 import { AdminLoginPage } from '../features/auth/AdminLoginPage'
 import { RequireAdmin } from '../features/auth/AdminAuthContext'
 import { RequireAuth } from '../features/auth/RequireAuth'
@@ -20,6 +21,11 @@ import { CinemaManager } from '../features/admin/CinemaManager'
 import { MovieManager } from '../features/admin/MovieManager'
 import { CinemaManagerAccounts } from '../features/admin/CinemaManagerAccounts'
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
+
+function ScheduleRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/admin/showtimes', search }} replace />
+}
 
 export default function App() {
   return <Routes>
@@ -30,10 +36,11 @@ export default function App() {
         <Route path="movies" element={<MovieManager />} />
         <Route path="cinema-managers" element={<CinemaManagerAccounts />} />
         <Route path="cinemas" element={<CinemaManager />} />
-        <Route path="showtimes" element={<ShowtimePublishing key="schedule" />} />
-        <Route path="bookings" element={<AdminRecords key="bookings" section="bookings" />} />
-        <Route path="payments" element={<AdminRecords key="payments" section="payments" />} />
-        <Route path="publishing" element={<ShowtimePublishing />} />
+        <Route path="showtimes" element={<ShowtimePublishing />} />
+        <Route path="tickets" element={<TicketManagement />} />
+        <Route path="bookings" element={<Navigate to="/admin/tickets" replace />} />
+        <Route path="payments" element={<Navigate to="/admin/tickets" replace />} />
+        <Route path="publishing" element={<ScheduleRedirect />} />
       </Route>
     </Route>
     <Route element={<AppShell />}>

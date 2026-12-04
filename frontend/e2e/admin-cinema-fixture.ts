@@ -18,7 +18,11 @@ export async function mockCinemaAdmin(page: Page, locked = false) {
     showtimes: (locked ? [{ id: 'slot-existing', cinemaId, auditoriumId: roomId, movieId, startsAt: '2027-01-01T10:00:00Z', endsAt: '2027-01-01T12:00:00Z', salesCloseAt: '2027-01-01T10:00:00Z', status: 'PUBLISHED', price: { amountMinor: 95000, currency: 'VND' } }] : []) as ShowtimeDto[],
     writes: [] as { path: string; method: string; body: Record<string, unknown> }[],
   }
-  await page.route('**/api/v1/admin/movies', route => route.fulfill({ json: [{ id: movieId, title: 'Phim thật', synopsis: '', posterUrl: null, durationMinutes: 120, releaseDate: '2026-01-01', status: 'PUBLISHED', genreIds: [] }] }))
+  const firstMovie = { id: movieId, title: 'Phim thật', synopsis: '', posterUrl: null, durationMinutes: 120, releaseDate: '2026-01-01', status: 'PUBLISHED', genreIds: [] }
+  await page.route('**/api/v1/admin/movies', route => route.fulfill({ json: [
+    firstMovie,
+    { ...firstMovie, id: '30000000-0000-0000-0000-000000000002', title: 'Đêm điện ảnh' },
+  ] }))
   await page.route('**/api/v1/admin/genres', route => route.fulfill({ json: [] }))
   await page.route(/\/api\/v1\/(admin\/(cinemas|auditoriums|showtimes)|showtimes)(\/|\?|$)/, route => {
     expect(route.request().headers().authorization).toBe('Bearer test-only-admin-token')
@@ -55,7 +59,9 @@ export async function mockCinemaAdmin(page: Page, locked = false) {
     }
     const room = state.rooms.find(r => r.id === body.auditoriumId)!
     const slot = { ...body, cinemaId: room.cinemaId, id: method === 'POST' ? `slot-${state.showtimes.length}` : parts[3], status: 'DRAFT', price: { amountMinor: body.priceMinor, currency: body.currency } } as ShowtimeDto
-    state.showtimes = [...state.showtimes.filter(s => s.id !== slot.id), slot]
+    state.showtimes = method === 'POST'
+      ? [slot, ...state.showtimes]
+      : state.showtimes.map(showtime => showtime.id === slot.id ? slot : showtime)
     return route.fulfill({ status: method === 'POST' ? 201 : 200, json: slot })
   })
   return state

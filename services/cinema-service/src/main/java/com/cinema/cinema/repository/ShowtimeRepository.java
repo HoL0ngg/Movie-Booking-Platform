@@ -19,7 +19,7 @@ public interface ShowtimeRepository extends JpaRepository<ShowtimeEntity, UUID> 
 
     boolean existsByAuditoriumId(UUID auditoriumId);
 
-    List<ShowtimeEntity> findByAuditoriumIdInOrderByStartsAtAsc(Collection<UUID> auditoriumIds);
+    List<ShowtimeEntity> findByAuditoriumIdInOrderByCreatedAtDescIdAsc(Collection<UUID> auditoriumIds);
 
     @Query("select s.auditoriumId from ShowtimeEntity s where s.id = :id")
     Optional<UUID> findAuditoriumIdById(@Param("id") UUID id);
