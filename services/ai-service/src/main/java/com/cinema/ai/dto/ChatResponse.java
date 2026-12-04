@@ -1,4 +1,9 @@
 package com.cinema.ai.dto;
 
-public record ChatResponse(String message) {
+import java.util.List;
+
+public record ChatResponse(String message, List<ChatCard> cards) {
+    public ChatResponse(String message) {
+        this(message, List.of());
+    }
 }

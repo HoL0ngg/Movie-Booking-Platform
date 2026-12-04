@@ -7,10 +7,12 @@ import static org.mockito.Mockito.*;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import com.openai.errors.OpenAIException;
 import com.cinema.ai.config.CatalogProperties;
 import com.cinema.ai.dto.CatalogQuery;
+import com.cinema.ai.dto.ChatCard;
 import com.cinema.ai.dto.ChatMessage;
 import com.cinema.ai.dto.ChatRequest;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.ChatOptions;
 
 class ChatServiceTest {
+    private final ChatCard card = new ChatCard(UUID.randomUUID(), "Phim A", "https://catalog.example.test/a.jpg", 100, null);
     private final ChatModel model = mock(ChatModel.class);
     private final CatalogQueryService queries = mock(CatalogQueryService.class);
     private final CatalogProperties properties = new CatalogProperties("http://movies", "http://cinemas",
@@ -42,10 +45,12 @@ class ChatServiceTest {
                  "dateTo":"2026-11-14","timeFrom":"19:00:00"}
                 ```
                 """), response("Phim A có suất lúc 19:00."));
-        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result("Dữ liệu thật: 19:00", true));
-        assertThat(service.chat(new ChatRequest("Còn tối mai?", List.of(
-                new ChatMessage(ChatMessage.Role.USER, "Tìm phim A")))).message())
-                .isEqualTo("Phim A có suất lúc 19:00.\n" + CatalogQueryService.SHOWTIME_ADVISORY);
+        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result(
+                "Dữ liệu thật: 19:00\n" + CatalogQueryService.SHOWTIME_ADVISORY, true, List.of(card)));
+        var response = service.chat(new ChatRequest("Còn tối mai?", List.of(
+                new ChatMessage(ChatMessage.Role.USER, "Tìm phim A"))));
+        assertThat(response.message()).isEqualTo("Phim A có suất lúc 19:00.\n" + CatalogQueryService.SHOWTIME_ADVISORY);
+        assertThat(response.cards()).containsExactly(card);
         ArgumentCaptor<CatalogQuery> query = ArgumentCaptor.forClass(CatalogQuery.class);
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         var calls = inOrder(model, queries);
@@ -60,7 +65,23 @@ class ChatServiceTest {
         var synthesis = prompt.getAllValues().getLast();
         assertThat(synthesis.getInstructions()).hasSize(2);
         assertThat(synthesis.getUserMessage().getText())
-                .contains("Còn tối mai?", "Dữ liệu thật: 19:00").doesNotContain("Tìm phim A");
+                .contains("Còn tối mai?", "Dữ liệu thật: 19:00")
+                .doesNotContain("Tìm phim A", card.posterUrl(), CatalogQueryService.SHOWTIME_ADVISORY);
+    }
+
+    @Test
+    void acceptsEmptyOptionalFieldsFromARealModelResponseShape() {
+        respond("""
+                {"intent":"MOVIES","movieQuery":"Film Ticket Fixture","genre":"","city":"",
+                 "cinemaQuery":"","status":"","dateFrom":"","dateTo":"","timeFrom":"","timeTo":""}
+                """);
+        var query = new CatalogQuery(CatalogQuery.Intent.MOVIES, "Film Ticket Fixture", null, null, null,
+                null, null, null, null, null);
+        when(queries.answer(query)).thenReturn(new CatalogQueryService.Result("Không có kết quả"));
+
+        assertThat(service.chat(new ChatRequest("Phim Film Ticket Fixture dài bao nhiêu phút?", List.of())).message())
+                .isEqualTo("Không có kết quả");
+        verify(queries).answer(query);
     }
 
     @Test
@@ -68,9 +89,10 @@ class ChatServiceTest {
         when(model.getOptions()).thenReturn(ChatOptions.builder().build());
         when(model.call(any(Prompt.class))).thenReturn(response("{\"intent\":\"MOVIES\"}"))
                 .thenThrow(mock(OpenAIException.class));
-        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result("Dữ liệu đã xác minh", true));
-        assertThat(service.chat(new ChatRequest("Phim nào đang chiếu?", List.of())).message())
-                .isEqualTo("Dữ liệu đã xác minh");
+        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result("Dữ liệu đã xác minh", true, List.of(card)));
+        var response = service.chat(new ChatRequest("Phim nào đang chiếu?", List.of()));
+        assertThat(response.message()).isEqualTo("Dữ liệu đã xác minh");
+        assertThat(response.cards()).containsExactly(card);
         verify(model, times(2)).call(any(Prompt.class));
     }
 

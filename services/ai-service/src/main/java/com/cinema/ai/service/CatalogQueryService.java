@@ -26,6 +26,7 @@ import com.cinema.ai.client.MovieCatalogClient;
 import com.cinema.ai.config.CatalogProperties;
 import com.cinema.ai.dto.CatalogQuery;
 import com.cinema.ai.dto.CatalogQuery.Intent;
+import com.cinema.ai.dto.ChatCard;
 
 /** Java owns validation, the read-only API allowlist, filtering and factual response rendering. */
 @Service
@@ -33,6 +34,7 @@ public class CatalogQueryService {
     public static final String CLARIFICATION = "Bạn hãy nói rõ tên phim, thể loại, thành phố/rạp hoặc ngày giờ muốn xem nhé. "
             + "Mỗi lượt có thể tra tối đa 8 ngày liên tiếp trong 90 ngày tới; khoảng giờ cần nằm trong cùng một ngày.";
     static final String SHOWTIME_ADVISORY = "Chưa kiểm tra ghế trống. Giá cuối cùng hiển thị khi thanh toán.";
+    private static final int MAX_CARDS = 6;
     private static final Logger log = LoggerFactory.getLogger(CatalogQueryService.class);
     private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private final MovieCatalogClient movies;
@@ -75,11 +77,13 @@ public class CatalogQueryService {
         }
     }
 
-    public record Result(String message, boolean hasMatches) {
+    public record Result(String message, boolean hasMatches, List<ChatCard> cards) {
         Result(String message) {
-            this(message, false);
+            this(message, false, List.of());
         }
     }
+
+    private record CatalogLine(String text, ChatCard card) {}
 
     private boolean valid(CatalogQuery q) {
         if (q == null || q.intent() == null) return false;
@@ -105,7 +109,7 @@ public class CatalogQueryService {
         List<CatalogMovie> found = movies.listPublishedMovies(q.status() == null ? null : q.status().name(),
                 q.movieQuery(), q.genre());
         boolean includeSynopsis = q.movieQuery() != null && found.size() == 1;
-        List<String> lines = found.stream().limit(properties.maxMovies()).map(m -> {
+        List<CatalogLine> lines = found.stream().limit(properties.maxMovies()).map(m -> {
             StringBuilder line = new StringBuilder("- ").append(m.title());
             if (!m.genres().isEmpty()) line.append(" | ").append(String.join(", ", m.genres()));
             line.append(" | ").append("COMING_SOON".equals(m.status()) ? "Sắp chiếu" : "Đang chiếu");
@@ -115,7 +119,8 @@ public class CatalogQueryService {
                 line.append(" | Tóm tắt: ").append(m.synopsis(), 0, Math.min(500, m.synopsis().length()));
                 if (m.synopsis().length() > 500) line.append("…");
             }
-            return line.toString();
+            var card = new ChatCard(m.id(), m.title(), m.posterUrl(), m.durationMinutes(), null);
+            return new CatalogLine(line.toString(), card);
         }).toList();
         return render("Phim phù hợp với yêu cầu:", lines, found.size());
     }
@@ -123,7 +128,8 @@ public class CatalogQueryService {
     private Result cinemaAnswer(CatalogQuery q) {
         List<CatalogCinema> found = matchingCinemas(q);
         return render("Rạp phù hợp với yêu cầu:", found.stream().limit(20)
-                .map(c -> "- " + c.name() + " | " + c.city() + " | " + c.address()).toList(), found.size());
+                .map(c -> new CatalogLine("- " + c.name() + " | " + c.city() + " | " + c.address(), null))
+                .toList(), found.size());
     }
 
     private List<CatalogCinema> matchingCinemas(CatalogQuery q) {
@@ -169,29 +175,34 @@ public class CatalogQueryService {
                 found.add(s);
             }
         }
-        List<String> lines = found.stream().sorted(Comparator.comparing(CatalogShowtime::startsAt))
+        List<CatalogLine> lines = found.stream().sorted(Comparator.comparing(CatalogShowtime::startsAt))
                 .limit(properties.maxShowtimes()).map(s -> {
                     CatalogCinema c = cinemaById.get(s.cinemaId());
-                    return "- " + movieById.get(s.movieId()).title() + " | " + c.name() + " (" + c.city() + ") | "
+                    CatalogMovie movie = movieById.get(s.movieId());
+                    String text = "- " + movie.title() + " | " + c.name() + " (" + c.city() + ") | "
                             + DISPLAY_TIME.format(s.startsAt().atZone(ZoneId.of(c.timezone()))) + " [" + c.timezone() + "]"
                             + (s.price() == null ? "" : " | giá niêm yết: " + s.price().amountMinor() + " " + s.price().currency());
+                    var showtime = new ChatCard.Showtime(s.id(), c.name(), s.startsAt(), c.timezone());
+                    return new CatalogLine(text, new ChatCard(movie.id(), movie.title(), movie.posterUrl(), null, showtime));
                 }).toList();
         Result result = render("Lịch chiếu đã công bố từ " + from + " đến " + to + ":", lines, found.size());
-        return new Result(result.message() + "\n" + SHOWTIME_ADVISORY, result.hasMatches());
+        return new Result(result.message() + "\n" + SHOWTIME_ADVISORY, result.hasMatches(), result.cards());
     }
 
-    private Result render(String heading, List<String> lines, int total) {
+    private Result render(String heading, List<CatalogLine> lines, int total) {
         if (total == 0) return new Result(heading + "\nKhông có kết quả phù hợp trong dữ liệu đã công bố.");
         // Answers must also fit ChatMessage's 4000-character history limit on the next turn.
         StringBuilder text = new StringBuilder(heading);
+        List<ChatCard> cards = new ArrayList<>();
         int shown = 0;
-        for (String line : lines) {
-            if (text.length() + line.length() + 1 > 3200) break;
-            text.append('\n').append(line);
+        for (CatalogLine line : lines) {
+            if (text.length() + line.text().length() + 1 > 3200) break;
+            text.append('\n').append(line.text());
+            if (line.card() != null && cards.size() < MAX_CARDS) cards.add(line.card());
             shown++;
         }
         if (total > shown) text.append("\nĐang hiển thị ").append(shown).append('/').append(total)
                 .append(" kết quả; hãy thu hẹp yêu cầu để xem thêm.");
-        return new Result(text.toString(), shown > 0);
+        return new Result(text.toString(), shown > 0, List.copyOf(cards));
     }
 }

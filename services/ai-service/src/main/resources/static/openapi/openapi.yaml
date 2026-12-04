@@ -35,7 +35,7 @@ paths:
               $ref: '#/components/schemas/ChatRequest'
       responses:
         '200':
-          description: Java-rendered catalog results, clarification, unsupported request or catalog unavailability message
+          description: Answer text and up to six matched movie or showtime cards. Other responses have an empty card list.
           content:
             application/json:
               schema:
@@ -91,7 +91,46 @@ components:
           description: Must contain non-whitespace text.
     ChatResponse:
       type: object
-      required: [message]
+      required: [message, cards]
       properties:
         message:
           type: string
+        cards:
+          type: array
+          maxItems: 6
+          description: Preview from matching public API results. Clients use the IDs to build internal links.
+          items:
+            $ref: '#/components/schemas/ChatCard'
+    ChatCard:
+      type: object
+      required: [movieId, title]
+      properties:
+        movieId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        posterUrl:
+          type: [string, 'null']
+          description: Poster from the public movie catalog, when available.
+        durationMinutes:
+          type: [integer, 'null']
+        showtime:
+          oneOf:
+            - $ref: '#/components/schemas/ChatShowtime'
+            - type: 'null'
+    ChatShowtime:
+      type: object
+      required: [id, cinemaName, startsAt, timeZone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        cinemaName:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
+          description: Cinema time zone used to display the showtime.

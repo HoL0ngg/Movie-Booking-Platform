@@ -17,6 +17,7 @@ import org.springframework.web.client.ResourceAccessException;
 
 class CatalogQueryServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 13);
+    private static final String POSTER = "https://catalog.example.test/movie.jpg";
     private final MovieCatalogClient movies = mock(MovieCatalogClient.class);
     private final CinemaScheduleClient cinemas = mock(CinemaScheduleClient.class);
     private final CatalogProperties properties = new CatalogProperties("http://movies", "http://cinemas",
@@ -30,8 +31,9 @@ class CatalogQueryServiceTest {
     void filtersRealShowtimesByMovieCityLocalTimeAndPublishedFutureState() {
         when(movies.listPublishedMovies(null, null, "Kinh dị")).thenReturn(List.of(movie()));
         when(cinemas.listCinemas(null)).thenReturn(List.of(cinema()));
+        var matchingShowtime = showtime(movieId, cinemaId, "2026-11-13T13:00:00Z", "PUBLISHED");
         when(cinemas.listPublishedShowtimes(TODAY, movieId)).thenReturn(List.of(
-                showtime(movieId, cinemaId, "2026-11-13T13:00:00Z", "PUBLISHED"),
+                matchingShowtime,
                 showtime(movieId, cinemaId, "2026-11-13T11:00:00Z", "PUBLISHED"),
                 showtime(movieId, cinemaId, "2026-11-13T14:00:00Z", "CANCELLED"),
                 showtime(UUID.randomUUID(), cinemaId, "2026-11-13T15:00:00Z", "PUBLISHED"),
@@ -42,6 +44,13 @@ class CatalogQueryServiceTest {
         assertThat(result.hasMatches()).isTrue();
         assertThat(result.message()).contains("Phim thật", "Rạp thật", "13/11/2026 20:00", "100000 VND", "Chưa kiểm tra ghế trống")
                 .doesNotContain("18:00", "21:00", "22:00", "23:00", "08:00");
+        assertThat(result.cards()).singleElement().satisfies(card -> {
+            assertThat(card.movieId()).isEqualTo(movieId);
+            assertThat(card.posterUrl()).isEqualTo(POSTER);
+            assertThat(card.showtime().id()).isEqualTo(matchingShowtime.id());
+            assertThat(card.showtime().startsAt()).isEqualTo(matchingShowtime.startsAt());
+            assertThat(card.showtime().timeZone()).isEqualTo("Asia/Ho_Chi_Minh");
+        });
         verify(cinemas).listPublishedShowtimes(TODAY, movieId);
     }
 
@@ -86,6 +95,7 @@ class CatalogQueryServiceTest {
         var result = service.answer(query(Intent.SHOWTIMES, TODAY, TODAY.plusDays(1)));
         assertThat(result.hasMatches()).isFalse();
         assertThat(result.message()).contains("Tạm thời không tra cứu được").doesNotContain("Phim thật");
+        assertThat(result.cards()).isEmpty();
     }
 
     @Test
@@ -113,10 +123,12 @@ class CatalogQueryServiceTest {
     @Test
     void longResultsStayWithinConversationHistoryLimitAndDiscloseTruncation() {
         CatalogMovie longTitle = new CatalogMovie(movieId, "Phim ".repeat(30), 100, TODAY,
-                "NOW_SHOWING", List.of("Kinh dị"), null);
+                "NOW_SHOWING", List.of("Kinh dị"), null, null);
         when(movies.listPublishedMovies(null, null, null))
                 .thenReturn(java.util.Collections.nCopies(40, longTitle));
-        String answer = service.answer(query(Intent.MOVIES, null, null)).message();
+        var result = service.answer(query(Intent.MOVIES, null, null));
+        String answer = result.message();
+        assertThat(result.cards()).hasSize(6);
         assertThat(answer.length()).isLessThanOrEqualTo(4000);
         assertThat(answer).contains("Đang hiển thị", "/40 kết quả");
     }
@@ -128,6 +140,12 @@ class CatalogQueryServiceTest {
                 null, null, null, null, null));
         assertThat(result.hasMatches()).isTrue();
         assertThat(result.message()).contains("thời lượng 100 phút", "Tóm tắt: Nội dung từ danh mục.");
+        assertThat(result.cards()).singleElement().satisfies(card -> {
+            assertThat(card.movieId()).isEqualTo(movieId);
+            assertThat(card.durationMinutes()).isEqualTo(100);
+            assertThat(card.posterUrl()).isEqualTo(POSTER);
+            assertThat(card.showtime()).isNull();
+        });
     }
 
     private CatalogQuery query(Intent intent, LocalDate from, LocalDate to) {
@@ -136,7 +154,7 @@ class CatalogQueryServiceTest {
 
     private CatalogMovie movie() {
         return new CatalogMovie(movieId, "Phim thật", 100, TODAY, "NOW_SHOWING", List.of("Kinh dị"),
-                "Nội dung từ danh mục.");
+                "Nội dung từ danh mục.", POSTER);
     }
 
     private CatalogCinema cinema() {

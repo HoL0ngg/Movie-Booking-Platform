@@ -370,6 +370,15 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .cinemate-message { flex-shrink: 0; overflow-wrap: anywhere; max-width: 84%; padding: 10px 12px; border-radius: 12px; color: var(--paper); font-size: .84rem; line-height: 1.5; white-space: pre-wrap; }
 .cinemate-message.is-user { align-self: flex-end; background: var(--red); color: #fff; border-bottom-right-radius: 3px; }
 .cinemate-message.is-assistant { align-self: flex-start; background: var(--soft); border-bottom-left-radius: 3px; }
+.cinemate-message:has(.cinemate-card-list) { width: 100%; max-width: 100%; }
+.cinemate-card-list { display: grid; gap: 8px; padding: 0; margin: 10px 0 0; list-style: none; }
+.cinemate-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--paper); text-decoration: none; white-space: normal; }
+.cinemate-card:hover { border-color: var(--red); }
+.cinemate-card img { flex: 0 0 50px; width: 50px; height: 72px; border-radius: 5px; background: var(--soft); object-fit: cover; }
+.cinemate-card-content { display: grid; min-width: 0; gap: 2px; }
+.cinemate-card-meta { color: var(--muted); font-size: .76rem; }
+.cinemate-card-meta time { display: block; }
+.cinemate-card-action { color: var(--paper); font-size: .76rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .cinemate-empty-state { max-width: 250px; color: var(--muted); text-align: center; }
 .cinemate-empty-state p { margin: 13px 0 4px; color: var(--paper); font-size: .9rem; line-height: 1.55; }
 .cinemate-empty-state > span:last-child { font-size: .78rem; }

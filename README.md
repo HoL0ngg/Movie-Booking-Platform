@@ -112,7 +112,7 @@ mvn -pl services/ai-service spring-boot:run
 
 AI service imports `../../.env` followed by `./.env`, matching repository-root and service-directory launches. Use plain `KEY=value` properties syntax without surrounding quotes; process environment variables take precedence.
 
-Obtain the key from [OpenRouter](https://openrouter.ai/settings/keys) and keep it server-side, outside Git and frontend `VITE_*` variables. Set `AI_CHAT_PROVIDER=none` to disable inference. `POST /api/v1/ai/chat` accepts `message` and optional `history`, and returns `message`. It provides general cinema conversation without live catalog/showtime data or booking/payment actions. The prototype endpoint is public at both gateway and service; add authorization and request limits before production.
+Obtain the key from [OpenRouter](https://openrouter.ai/settings/keys) and keep it server-side, outside Git and frontend `VITE_*` variables. Set `AI_CHAT_PROVIDER=none` to disable inference. `POST /api/v1/ai/chat` accepts `message` and optional text `history`, and returns `message` with up to six catalog-backed movie or showtime cards. Cinemate uses these cards to link to movie details or the selected showtime. The prototype endpoint is public at both gateway and service; add authorization and request limits before production.
 
 ## Development workflow
 

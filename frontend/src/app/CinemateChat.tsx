@@ -1,16 +1,83 @@
 import { useEffect, useId, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { request } from '../shared/apiClient'
+
+const MAX_HISTORY = 30
+const MAX_MESSAGE_LENGTH = 4000
+const POSTER_PLACEHOLDER = '/movie-placeholder.svg'
 
 type ChatRole = 'USER' | 'ASSISTANT'
 
 type ChatMessage = {
   role: ChatRole
   content: string
+  cards?: ChatCard[]
 }
 
 type ChatResponse = {
   message: string
+  cards?: ChatCard[]
+}
+
+type ChatCard = {
+  movieId: string
+  title: string
+  posterUrl?: string | null
+  durationMinutes?: number | null
+  showtime?: {
+    id: string
+    cinemaName: string
+    startsAt: string
+    timeZone: string
+  } | null
+}
+
+function posterSource(value: ChatCard['posterUrl']) {
+  if (!value) return POSTER_PLACEHOLDER
+  try {
+    const url = new URL(value)
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href
+  } catch {
+    // An invalid catalog poster can still link to the movie or showtime.
+  }
+  return POSTER_PLACEHOLDER
+}
+
+function CinemateCard({ card, onNavigate }: { card: ChatCard; onNavigate: () => void }) {
+  const { showtime } = card
+  const to = showtime
+    ? `/showtimes/${encodeURIComponent(showtime.id)}/seats`
+    : `/movies/${encodeURIComponent(card.movieId)}`
+  const action = showtime ? 'Chọn ghế' : 'Xem chi tiết'
+  const sessionTime = showtime && new Intl.DateTimeFormat('vi-VN', {
+    timeZone: showtime.timeZone, dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23',
+  }).format(new Date(showtime.startsAt))
+
+  return (
+    <Link className="cinemate-card" to={to} onClick={onNavigate}>
+      <img
+        src={posterSource(card.posterUrl)}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={(event) => {
+          const img = event.currentTarget
+          if (img.getAttribute('src') !== POSTER_PLACEHOLDER) img.src = POSTER_PLACEHOLDER
+        }}
+      />
+      <span className="cinemate-card-content">
+        <strong>{card.title}</strong>
+        {showtime ? (
+          <span className="cinemate-card-meta">
+            {showtime.cinemaName}
+            <time dateTime={showtime.startsAt}>{sessionTime}</time>
+          </span>
+        ) : card.durationMinutes != null && <span className="cinemate-card-meta">{card.durationMinutes} phút</span>}
+        <span className="cinemate-card-action">{action} <span aria-hidden="true">→</span></span>
+      </span>
+    </Link>
+  )
 }
 
 export function CinemateChat() {
@@ -48,11 +115,12 @@ export function CinemateChat() {
     setMessages((current) => [...current, userMessage])
 
     try {
+      const history = messages.slice(-MAX_HISTORY).map(({ role, content }) => ({ role, content }))
       const response = await request<ChatResponse>('/ai/chat', {
         method: 'POST',
-        body: JSON.stringify({ message: content, history: messages }),
+        body: JSON.stringify({ message: content, history }),
       })
-      setMessages((current) => [...current, { role: 'ASSISTANT', content: response.message }])
+      setMessages((current) => [...current, { role: 'ASSISTANT', content: response.message, cards: response.cards }])
     } catch {
       setError('Cinemate hiện chưa thể trả lời. Vui lòng thử lại sau.')
     } finally {
@@ -99,6 +167,15 @@ export function CinemateChat() {
                 {messages.map((item, index) => (
                   <div className={`cinemate-message ${item.role === 'USER' ? 'is-user' : 'is-assistant'}`} key={`${item.role}-${index}`}>
                     {item.content}
+                    {!!item.cards?.length && (
+                      <ul className="cinemate-card-list">
+                        {item.cards.map((card) => (
+                          <li key={card.showtime?.id ?? card.movieId}>
+                            <CinemateCard card={card} onNavigate={() => setIsOpen(false)} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 ))}
                 {isSending && <div className="cinemate-message is-assistant">Cinemate đang suy nghĩ...</div>}
@@ -115,6 +192,7 @@ export function CinemateChat() {
               type="text"
               placeholder="Kể mình nghe gu phim của bạn..."
               autoComplete="off"
+              maxLength={MAX_MESSAGE_LENGTH}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               disabled={isSending}
