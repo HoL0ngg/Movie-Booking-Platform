@@ -32,6 +32,7 @@ import com.cinema.ai.dto.CatalogQuery.Intent;
 public class CatalogQueryService {
     public static final String CLARIFICATION = "Bạn hãy nói rõ tên phim, thể loại, thành phố/rạp hoặc ngày giờ muốn xem nhé. "
             + "Mỗi lượt có thể tra tối đa 8 ngày liên tiếp trong 90 ngày tới; khoảng giờ cần nằm trong cùng một ngày.";
+    static final String SHOWTIME_ADVISORY = "Chưa kiểm tra ghế trống. Giá cuối cùng hiển thị khi thanh toán.";
     private static final Logger log = LoggerFactory.getLogger(CatalogQueryService.class);
     private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private final MovieCatalogClient movies;
@@ -51,14 +52,17 @@ public class CatalogQueryService {
         this.clock = clock;
     }
 
-    public String answer(CatalogQuery query) {
-        if (!valid(query)) return CLARIFICATION;
+    public Result answer(CatalogQuery query) {
+        if (!valid(query)) {
+            log.info("AI catalog query rejected: reason=INVALID_FILTERS");
+            return new Result(CLARIFICATION);
+        }
         try {
             return switch (query.intent()) {
-                case GREETING -> "Chào bạn! Mình có thể gợi ý phim, tìm rạp và tra lịch chiếu đã công bố. Bạn muốn xem gì?";
-                case CLARIFY -> CLARIFICATION;
-                case UNSUPPORTED -> "Mình hỗ trợ tra cứu phim, rạp theo thành phố/tên và lịch chiếu đã công bố. "
-                        + "Mình không thể kiểm tra ghế trống, giữ ghế, đặt vé hay thanh toán; hãy dùng trang đặt vé cho các thao tác đó.";
+                case GREETING -> new Result("Chào bạn! Mình có thể gợi ý phim, tìm rạp và tra lịch chiếu đã công bố. Bạn muốn xem gì?");
+                case CLARIFY -> new Result(CLARIFICATION);
+                case UNSUPPORTED -> new Result("Mình hỗ trợ tra cứu phim, rạp theo thành phố/tên và lịch chiếu đã công bố. "
+                        + "Mình không thể kiểm tra ghế trống, giữ ghế, đặt vé hay thanh toán; hãy dùng trang đặt vé cho các thao tác đó.");
                 case MOVIES -> movieAnswer(query);
                 case CINEMAS -> cinemaAnswer(query);
                 case SHOWTIMES -> showtimeAnswer(query);
@@ -66,8 +70,14 @@ public class CatalogQueryService {
         } catch (RestClientException | java.time.DateTimeException unavailable) {
             log.warn("AI catalog query unavailable: intent={} exceptionType={}", query.intent(),
                     unavailable.getClass().getSimpleName());
-            return "Tạm thời không tra cứu được dữ liệu phim/rạp/lịch chiếu. Bạn vui lòng thử lại sau; "
-                    + "điều này không có nghĩa là không có kết quả.";
+            return new Result("Tạm thời không tra cứu được dữ liệu phim/rạp/lịch chiếu. Bạn vui lòng thử lại sau; "
+                    + "điều này không có nghĩa là không có kết quả.");
+        }
+    }
+
+    public record Result(String message, boolean hasMatches) {
+        Result(String message) {
+            this(message, false);
         }
     }
 
@@ -91,17 +101,26 @@ public class CatalogQueryService {
                 && (q.timeFrom() == null || q.timeTo() == null || !q.timeTo().isBefore(q.timeFrom()));
     }
 
-    private String movieAnswer(CatalogQuery q) {
+    private Result movieAnswer(CatalogQuery q) {
         List<CatalogMovie> found = movies.listPublishedMovies(q.status() == null ? null : q.status().name(),
                 q.movieQuery(), q.genre());
-        List<String> lines = found.stream().limit(properties.maxMovies()).map(m -> "- " + m.title()
-                + " | " + String.join(", ", m.genres()) + " | "
-                + ("COMING_SOON".equals(m.status()) ? "Sắp chiếu" : "Đang chiếu")
-                + (m.releaseDate() == null ? "" : " | khởi chiếu " + m.releaseDate())).toList();
+        boolean includeSynopsis = q.movieQuery() != null && found.size() == 1;
+        List<String> lines = found.stream().limit(properties.maxMovies()).map(m -> {
+            StringBuilder line = new StringBuilder("- ").append(m.title());
+            if (!m.genres().isEmpty()) line.append(" | ").append(String.join(", ", m.genres()));
+            line.append(" | ").append("COMING_SOON".equals(m.status()) ? "Sắp chiếu" : "Đang chiếu");
+            if (m.releaseDate() != null) line.append(" | khởi chiếu ").append(m.releaseDate());
+            if (m.durationMinutes() != null) line.append(" | thời lượng ").append(m.durationMinutes()).append(" phút");
+            if (includeSynopsis && m.synopsis() != null && !m.synopsis().isBlank()) {
+                line.append(" | Tóm tắt: ").append(m.synopsis(), 0, Math.min(500, m.synopsis().length()));
+                if (m.synopsis().length() > 500) line.append("…");
+            }
+            return line.toString();
+        }).toList();
         return render("Phim phù hợp với yêu cầu:", lines, found.size());
     }
 
-    private String cinemaAnswer(CatalogQuery q) {
+    private Result cinemaAnswer(CatalogQuery q) {
         List<CatalogCinema> found = matchingCinemas(q);
         return render("Rạp phù hợp với yêu cầu:", found.stream().limit(20)
                 .map(c -> "- " + c.name() + " | " + c.city() + " | " + c.address()).toList(), found.size());
@@ -127,14 +146,14 @@ public class CatalogQueryService {
         };
     }
 
-    private String showtimeAnswer(CatalogQuery q) {
+    private Result showtimeAnswer(CatalogQuery q) {
         Map<UUID, CatalogMovie> movieById = movies.listPublishedMovies(
                 q.status() == null ? null : q.status().name(), q.movieQuery(), q.genre()).stream()
                 .collect(Collectors.toMap(CatalogMovie::id, Function.identity()));
-        if (movieById.isEmpty()) return "Không tìm thấy phim phù hợp trong danh mục đã công bố.";
+        if (movieById.isEmpty()) return new Result("Không tìm thấy phim phù hợp trong danh mục đã công bố.");
         Map<UUID, CatalogCinema> cinemaById = matchingCinemas(q).stream()
                 .collect(Collectors.toMap(CatalogCinema::id, Function.identity()));
-        if (cinemaById.isEmpty()) return "Không tìm thấy rạp phù hợp với yêu cầu.";
+        if (cinemaById.isEmpty()) return new Result("Không tìm thấy rạp phù hợp với yêu cầu.");
         LocalDate from = q.dateFrom() == null ? LocalDate.now(clock) : q.dateFrom();
         LocalDate to = q.dateTo() == null ? from : q.dateTo();
         UUID singleMovie = movieById.size() == 1 ? movieById.keySet().iterator().next() : null;
@@ -157,12 +176,12 @@ public class CatalogQueryService {
                             + DISPLAY_TIME.format(s.startsAt().atZone(ZoneId.of(c.timezone()))) + " [" + c.timezone() + "]"
                             + (s.price() == null ? "" : " | giá niêm yết: " + s.price().amountMinor() + " " + s.price().currency());
                 }).toList();
-        return render("Lịch chiếu đã công bố từ " + from + " đến " + to + ":", lines, found.size())
-                + "\nChưa kiểm tra ghế trống. Giá cuối cùng hiển thị khi thanh toán.";
+        Result result = render("Lịch chiếu đã công bố từ " + from + " đến " + to + ":", lines, found.size());
+        return new Result(result.message() + "\n" + SHOWTIME_ADVISORY, result.hasMatches());
     }
 
-    private String render(String heading, List<String> lines, int total) {
-        if (total == 0) return heading + "\nKhông có kết quả phù hợp trong dữ liệu đã công bố.";
+    private Result render(String heading, List<String> lines, int total) {
+        if (total == 0) return new Result(heading + "\nKhông có kết quả phù hợp trong dữ liệu đã công bố.");
         // Answers must also fit ChatMessage's 4000-character history limit on the next turn.
         StringBuilder text = new StringBuilder(heading);
         int shown = 0;
@@ -173,6 +192,6 @@ public class CatalogQueryService {
         }
         if (total > shown) text.append("\nĐang hiển thị ").append(shown).append('/').append(total)
                 .append(" kết quả; hãy thu hẹp yêu cầu để xem thêm.");
-        return text.toString();
+        return new Result(text.toString(), shown > 0);
     }
 }

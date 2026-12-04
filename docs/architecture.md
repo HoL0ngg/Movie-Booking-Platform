@@ -59,7 +59,7 @@ Java code within each deployable uses concrete responsibility packages such as `
 
 Detailed ownership is in [service-boundaries.md](service-boundaries.md).
 
-`ai-service` uses one Spring AI structured-output call to extract a validated catalog query. Java calls the movie/cinema public APIs as needed and renders factual results directly, without a second model call or prompt cache. Schedule queries cover at most eight consecutive days within 90 days; absent dates default to today in Asia/Ho_Chi_Minh. Invalid queries request clarification; owner API failures are distinguished from empty results. Chat remains temporarily unauthenticated; production authorization/request limits are still required. No seat availability, booking/payment operations or cross-service SQL. See [ADR-014](ADR/ADR-014-structured-ai-catalog-queries.md).
+`ai-service` extracts a structured query through Spring AI. Java validates it and calls the movie/cinema public APIs. The model composes an answer from verified matches, with Java rendering as a fallback. Schedule queries cover at most eight consecutive days within 90 days; absent dates default to today in Asia/Ho_Chi_Minh. Invalid queries request clarification; owner API failures are distinguished from empty results. Chat remains temporarily unauthenticated; production authorization/request limits are still required. No seat availability, booking/payment operations or cross-service SQL. See [ADR-014](ADR/ADR-014-structured-ai-catalog-queries.md).
 
 ## Communication rules
 

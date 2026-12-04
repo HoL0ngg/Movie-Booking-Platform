@@ -120,8 +120,8 @@ Before any implementation, read `AGENTS.md`, load the relevant skill under `skil
 
 Phase 1 established infrastructure and application skeletons. Phase 2 has added the database layer and public movie catalog reads while preserving these boundaries; remaining business APIs and workflows are future work.
 
-AI chat uses a 20-second SDK timeout with no retries and a 60-second gateway AI route timeout. Other routes retain 5 seconds. Provider/network failures return `503 AI_PROVIDER_UNAVAILABLE`; diagnostics include trace ID, exception type and upstream status without provider bodies or chat content.
+AI chat uses 20-second extraction and 10-second composition SDK timeouts with no retries. The gateway AI route timeout is 60 seconds. Extraction provider failures return `503 AI_PROVIDER_UNAVAILABLE`. Composition failures return the verified API results. Diagnostics exclude provider bodies and chat content.
 
 Keep `spring.ai.model.chat: ${AI_CHAT_PROVIDER:openai}`: both the controller and service require `openai`. Set `AI_CHAT_PROVIDER=none` to disable chat. The API base URL is `https://openrouter.ai/api/v1`. `OPENROUTER_MODEL` defaults to `openrouter/free`; this router may select different free models. `OPENROUTER_API_KEY` is preferred; existing `API_KEY` remains a compatibility fallback. A defined but empty `OPENROUTER_API_KEY` overrides that fallback. Restart AI service and gateway after changing configuration.
 
-AI structured catalog queries: one schema-guided extraction followed by Java validation, owner API reads and deterministic rendering; no prompt cache. See [ADR-014](docs/ADR/ADR-014-structured-ai-catalog-queries.md). Run focused AI tests with `mvn -pl services/ai-service test -Dmaven.test.skip=false` (no inference or Docker).
+AI chat extracts a structured query, validates it in Java and reads the owning APIs. The model composes a reply from matching facts, with Java rendering as a fallback. See [ADR-014](docs/ADR/ADR-014-structured-ai-catalog-queries.md). Run focused AI tests with `mvn -pl services/ai-service test -Dmaven.test.skip=false` (no inference or Docker).

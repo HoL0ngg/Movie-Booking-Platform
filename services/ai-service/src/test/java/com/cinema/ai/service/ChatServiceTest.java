@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.openai.errors.OpenAIException;
 import com.cinema.ai.config.CatalogProperties;
 import com.cinema.ai.dto.CatalogQuery;
 import com.cinema.ai.dto.ChatMessage;
@@ -18,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -32,22 +34,62 @@ class ChatServiceTest {
     private final ChatService service = new ChatService(ChatClient.builder(model), queries, properties);
 
     @Test
-    void mapsStructuredOutputToTypedQueryAndPassesHistoryWithoutASecondModelCall() {
-        respond("""
+    void queriesCatalogBetweenModelCallsAndPassesOnlyVerifiedFactsAndCurrentQuestionToAnswer() {
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(model.call(any(Prompt.class))).thenReturn(response("""
+                ```json
                 {"intent":"SHOWTIMES","movieQuery":"Phim A","dateFrom":"2026-11-14",
                  "dateTo":"2026-11-14","timeFrom":"19:00:00"}
-                """);
-        when(queries.answer(any())).thenReturn("Dữ liệu thật");
+                ```
+                """), response("Phim A có suất lúc 19:00."));
+        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result("Dữ liệu thật: 19:00", true));
         assertThat(service.chat(new ChatRequest("Còn tối mai?", List.of(
-                new ChatMessage(ChatMessage.Role.USER, "Tìm phim A")))).message()).isEqualTo("Dữ liệu thật");
+                new ChatMessage(ChatMessage.Role.USER, "Tìm phim A")))).message())
+                .isEqualTo("Phim A có suất lúc 19:00.\n" + CatalogQueryService.SHOWTIME_ADVISORY);
         ArgumentCaptor<CatalogQuery> query = ArgumentCaptor.forClass(CatalogQuery.class);
-        verify(queries).answer(query.capture());
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        var calls = inOrder(model, queries);
+        calls.verify(model).call(prompt.capture());
+        calls.verify(queries).answer(query.capture());
+        calls.verify(model).call(prompt.capture());
+        verify(model, times(2)).call(any(Prompt.class));
         assertThat(query.getValue().dateFrom()).isEqualTo(LocalDate.of(2026, 11, 14));
         assertThat(query.getValue().movieQuery()).isEqualTo("Phim A");
-        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
-        verify(model, times(1)).call(prompt.capture());
-        assertThat(prompt.getValue().getInstructions()).hasSize(3);
-        assertThat(prompt.getValue().getSystemMessage().getText()).contains("Ngày hiện tại", "schema");
+        assertThat(prompt.getAllValues().getFirst().getInstructions()).hasSize(3);
+        assertThat(prompt.getAllValues().getFirst().getSystemMessage().getText()).contains("Ngày hiện tại", "schema");
+        var synthesis = prompt.getAllValues().getLast();
+        assertThat(synthesis.getInstructions()).hasSize(2);
+        assertThat(synthesis.getUserMessage().getText())
+                .contains("Còn tối mai?", "Dữ liệu thật: 19:00").doesNotContain("Tìm phim A");
+    }
+
+    @Test
+    void keepsVerifiedDataWhenTheAnswerProviderFails() {
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(model.call(any(Prompt.class))).thenReturn(response("{\"intent\":\"MOVIES\"}"))
+                .thenThrow(mock(OpenAIException.class));
+        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result("Dữ liệu đã xác minh", true));
+        assertThat(service.chat(new ChatRequest("Phim nào đang chiếu?", List.of())).message())
+                .isEqualTo("Dữ liệu đã xác minh");
+        verify(model, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
+    void incompleteExtractionAsksForRetryBeforeCallingCatalog() {
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(
+                new AssistantMessage(""), ChatGenerationMetadata.builder().finishReason("LENGTH").build()))));
+        assertThat(service.chat(new ChatRequest("Phim A dài bao lâu?", List.of())).message())
+                .contains("thử lại");
+        verifyNoInteractions(queries);
+    }
+
+    @Test
+    void skipsAnswerModelWhenThereAreNoCatalogFactsToCompose() {
+        respond("{\"intent\":\"MOVIES\"}");
+        when(queries.answer(any())).thenReturn(new CatalogQueryService.Result("Không có kết quả"));
+        assertThat(service.chat(new ChatRequest("Tìm phim", List.of())).message()).isEqualTo("Không có kết quả");
+        verify(model).call(any(Prompt.class));
     }
 
     @ParameterizedTest
@@ -65,6 +107,10 @@ class ChatServiceTest {
 
     private void respond(String text) {
         when(model.getOptions()).thenReturn(ChatOptions.builder().build());
-        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(text)))));
+        when(model.call(any(Prompt.class))).thenReturn(response(text));
+    }
+
+    private ChatResponse response(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
     }
 }

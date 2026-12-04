@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /** Public movie read model from movie-service {@code GET /api/v1/movies}. */
 public record CatalogMovie(UUID id, String title, Integer durationMinutes, LocalDate releaseDate, String status,
-        List<String> genres) {
+        List<String> genres, String synopsis) {
 
     public CatalogMovie {
         genres = genres == null ? List.of() : List.copyOf(genres);
